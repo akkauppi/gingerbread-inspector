@@ -379,6 +379,26 @@ test('experimental silhouettes keep mirrored gables, supported roofs and stable 
   );
 });
 
+test('a fragile fin reports the exact point and measured material in both languages', () => {
+  const design = load('shark-fountain').design;
+  const fin = design.silhouettes[0];
+  for (const [code, points, knot, actual] of [
+    ['crestValley', [[0, 0.6], [0.25, 0.1], [0.6, 1], [1, 0.5]], 2, 3.4],
+    ['crestPeak', [[0, 0.3], [0.48, 0.7], [0.50, 1], [0.53, 0.7], [1, 0.5]], 3, 2.8],
+  ]) {
+    fin.crest = points.map(([x, y]) => ({ x, y }));
+    assert.throws(() => evaluate(design, s), (error) => {
+      assert.equal(error.code, code);
+      assert.deepEqual(error.args, { id: fin.id, knot, actual, need: 10 });
+      for (const lang of ['fi', 'en']) {
+        const explanation = t(lang, code, error.args);
+        assert.ok(explanation.includes(fin.id) && explanation.includes(actual + ' mm') && explanation.includes('10 mm'));
+      }
+      return true;
+    });
+  }
+});
+
 test('two separate shark fins, their braces and a three-piece fountain survive nesting and export', () => {
   const design = load('shark-fountain').design,
     ev = evaluate(design, s);

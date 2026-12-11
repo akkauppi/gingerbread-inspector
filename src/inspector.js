@@ -130,6 +130,7 @@ export async function inspect({
   resizeExample = null,
   fresh = false,
   repairing = false,
+  failedProposal = null,
   review = null,
   allowHole = false,
   surprise = false,
@@ -231,6 +232,7 @@ export async function inspect({
     'All values are mm except roofline knots and sketchMark coordinates. In a form, id=F1,F2,...; on=ground, a pitched roof face such as R2, or a preceding covered form lid e.g. F1-C. x and z are HORIZONTAL offsets from the middle of that support (+x right,+z front); ground origin is the centre of the original site. width is across x, depth is clear wall length along z, height is the LEVEL rim height measured vertically above the support at the form centre. A closed uncovered four-wall form on R1 or R2 is an actual hollow upright chimney; bottom edges follow that slope. A three-wall form with a lid makes an open pavilion. The roof lid overhangs its body by endExtension at the ends. For stacked forms use on=F1-C etc, normally x=z=0. All parts of a mounted form must fit its support. A ground-level porch may meet the outside wall below the eaves. To put a capped porch against side S2 set x = design.width/2 + porch.width/2 + min(design.eave, porch.width*.18), z=0. Its cap touches the sidewall; its top including stock thickness must clear the underside of the eave. Mirror x for S1. Keep detached volumes clear. For a chimney on the example choose the broader roof facet, x=z=0, width around 34-40, depth around 32-42, height around 40-48; tailor it to the real roof. On a slope, width*.31 must cover the largest actual biscuit thickness or mockT/scale. Walls cannot cross the ridge.',
     'Give each form and silhouette a short descriptive name in both languages (under 40 characters). Draw actual cut silhouettes yourself. silhouettes is an array, [] when unused. P1, P2, ... each has on, x,z, width,height in mm, direction=along (parallel to ridge Z) or across (X), and crest as 2-32 points ordered strictly left-to-right from x=0 to x=1 with y=0..1, at least one y=1. These are normalized HEIGHTS above the supporting edge, not downward sheet Y. Use broad roots. On ground, a roof, or a lid, EACH profile produces a separate physical cut piece plus one butt brace. Multiple distinct fins can each have an ID, position, size, and shape. A pair along the ridge can share a roof face at z=-40 and +40. Leave mm for the bracing downhill. Shapes may share one plate only when the child is happy with that interpretation. If asked for individual cut pieces, preserve them individually. Prefer distinctive true shapes. Never automatically replace these with engraving.',
     'On the vertical wall of an uncovered form (e.g. on=F1-B) a crest is cut integrally into that EXISTING wall at zero extra parts: width fits inside the face, x is offset along its rim, z=0. One polyline can draw several jets, teeth or antlers. A yard object must clear the house and eaves (on the example x=135 or z=150 is a useful starting point). A freestanding fountain could have three low connected walls open to view and a jet crest built into the rear wall. These are techniques, not a catalogue. Find your own design for every element of the brief. Place an along-ridge fin slightly uphill of the roof centre if it needs extra room for its downhill brace. Keep interior valley heights above foodWeb. Explicitly name the separately cut shapes and supports in the verdict.',
+    'Shape each upright with a broad foot and a high middle for the brace. At every peak the horizontal distance between its two neighbouring points must be at least profileWebMm. A notch in a freestanding piece must leave that much height below it. Use fewer points around a tip if needed. On steep roofs allow extra height for the brace. For example, a fin can rise from a low leading edge to a swept peak over the middle and curve down to a short tail.',
     'The measured stock count, individual sheet sizes, calibrated detail limits and fit are binding for a permit. Treat the supply as distinct small boards. Each individual blank must fit a single available rectangle after margins and a permitted quarter-turn. Never pool areas or span a join between boards. Use small pieces in the spaces next to large ones. No slab or bed extension is implied. Part count is a preference. Seek the fewest pieces that still deliver the requested effect. Negotiate quantities, sizes of additions, and appearance. Mention the smallest trade-off when something does not fit. Do not rely on an extra sheet, change stock settings, merge expressly separate parts, or quietly shrink existing architecture. If a design still cannot fit, identify the affected piece and a possible adjustment.',
     'For base=free, the first ground form carries the specified facade, side, roof and rear motifs on its existing faces. Use closed or openLeft/openRight to retain a front facade and a back window. Other forms carry their own detail. For base=cottage, width=end wall width, length=sidewall length, wall=eaves height, rise=gable rise, endExtension=roof extension beyond each SIDE end, eave=horizontal overhang. An intentional rear through-cut requires explicit request. Preserve normal butt joints. No slots or tools.',
     'In a cottage, roofline is 1-3 interior {x,y} knots from left eave (0,0) to right eave (1,0) on the front elevation. Include a knot at y=1. Each x span including eaves is at least .10 and slopes strictly decrease left to right. Outside the cottage shell those knots are dormant. A rear engraved secret can be ladder, comet, sleepy or none.',
@@ -241,7 +243,7 @@ export async function inspect({
           JSON.stringify(previous)
         : 'Translate the requested change into the smallest set of geometry edits against the supplied current design. Write new numeric values in mm. For an existing part use setPartMm to move it or change one dimension, for a new physical part use putForm or putSilhouette. Keep stable IDs. setMarks replaces the polylines of just one owner. Use set to change a house field. Do not restate unchanged geometry or change the other dimensions, details or parts. When the request itself is unusual, build that exact object.',
     repairing
-      ? 'Fix only the reported error. The original design is the baseline. Include the edits needed to deliver the original request and the correction. Preserve every independent requested piece.'
+      ? 'The failedDesign already contains the requested additions. Repair that draft. For an edit, issue only the operations needed to fix its measured error. Keep its other parts intact. Describe the entire result relative to the accepted house. The availablePieces table describes the accepted house.'
       : '',
     'Use a short descriptive title. In verdict say what was drawn, added, moved, removed or engraved, where it is, and any relevant dimensions in mm. One or two plain sentences. Refer to a real piece ID when it helps locate the change. Use past tense for changes actually made. If fit requires a concession, identify it. Counts and board assignments come from the generator. Leave aside empty by default. Speak naturally to a child; the drawing and requested geometry come first.',
     'Use a built-in motif for an exact match; use your own paths when a drawing has an individual gesture that the preset would erase. Robot eyes = facade robot, divided windows = sides windows, shingle rows = roof shingles. Snowflakes or lumihiutaleet = roof snow. Circuit traces = circuits. Only use sketchMotif for a feature with no matching preset. Never invent additional marks when switching to a preset.',
@@ -259,6 +261,7 @@ export async function inspect({
             : 'Preserve every accepted shell dimension unless the child explicitly asks to change it. For each requested shell size edit, put the exact, relevant words from their message into requestedBy, e.g. "raise the walls by 10 mm". A dimension for a chimney or other addition belongs on that part, not the house. Use an empty requestedBy for any stock compromise.',
     JSON.stringify({
       shellRules: {
+        profileWebMm: Math.max(settings.foodWeb, settings.minWeb / settings.scale),
         width: [60, 480],
         length: [60, 600],
         wall: [35, 300],
@@ -267,6 +270,7 @@ export async function inspect({
         minimumEndExtension: Math.ceil(2 * Math.max(settings.maxT, settings.mockT / settings.scale)),
       },
       verifiedFitExample: resizeExample,
+      failedDesign: failedProposal?.design,
       availablePieces: parts.map((p) => ({
         id: p.id,
         width: p.w,
@@ -311,5 +315,12 @@ export async function inspect({
       .filter((e) => e.op === 'set' && dimensions.includes(e.field))
       .map((e) => [e.field, e.requestedBy]),
   );
-  return { proposal: { ...reply, design: applyDesignEdits(design, edits), sizeRequests }, threadId: thread.id };
+  return {
+    proposal: {
+      ...reply,
+      design: applyDesignEdits(failedProposal?.design ?? design, edits),
+      sizeRequests: { ...failedProposal?.sizeRequests, ...sizeRequests },
+    },
+    threadId: thread.id,
+  };
 }

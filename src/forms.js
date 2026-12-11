@@ -516,8 +516,12 @@ export function checkForms(d, s, parts, classic, world) {
           v = p.crest[i],
           b = p.crest[i + 1];
         if (v.y < a.y && v.y < b.y && !parts.some((q) => q.integral === p.id) && v.y * p.height < web)
-          fail('profileWeb', { id: p.id });
-        if (v.y > a.y && v.y > b.y && (b.x - a.x) * p.width < web) fail('profileWeb', { id: p.id });
+          fail('crestValley', {
+            id: p.id, knot: i + 1, actual: +(v.y * p.height).toFixed(2), need: +web.toFixed(2),
+          });
+        const span = (b.x - a.x) * p.width;
+        if (v.y > a.y && v.y > b.y && span < web)
+          fail('crestPeak', { id: p.id, knot: i + 1, actual: +span.toFixed(2), need: +web.toFixed(2) });
       }
       if (parts.some((q) => q.integral === p.id)) continue;
       const seat = supportFor(p, parts),
@@ -526,7 +530,8 @@ export function checkForms(d, s, parts, classic, world) {
       const contactEnd = j.distance + j.delta * hi,
         lowU = Math.min(j.distance, contactEnd),
         highU = Math.max(j.distance, contactEnd);
-      if (lowU < 0 || highU > j.width) fail('profileWeb', { id: p.id });
+      if (lowU < 0 || highU > j.width)
+        fail('braceEdge', { id: p.id, excess: +Math.max(-lowU, highU - j.width).toFixed(2) });
       const stations = [
         lowU,
         highU,
@@ -542,7 +547,14 @@ export function checkForms(d, s, parts, classic, world) {
           const frame = pieces[0].frame,
             shift = seat.slope * (frame.n[0] * t - frame.u[0] * (u - j.distance));
           const contact = Math.min(height, shift + j.height) - Math.max(0, shift);
-          if (contact < Math.min(web, lo) - 1e-6) fail('profileWeb', { id: p.id });
+          const need = Math.min(web, lo);
+          if (contact < need - 1e-6)
+            fail('braceContact', {
+              id: p.id,
+              at: +u.toFixed(2),
+              actual: +Math.max(0, contact).toFixed(2),
+              need: +need.toFixed(2),
+            });
         }
       }
       const b = box(pieces.flatMap((q) => sweptVertices(q, lo, hi)));

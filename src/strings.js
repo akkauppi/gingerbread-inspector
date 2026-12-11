@@ -8,6 +8,22 @@ const entries = {
     'Profiilin {id} jalka tai evien väli on liian hento. Levennä tyveä tai nosta laaksoa.',
     'The foot or valley of {id} is too slender. Broaden its root or raise its valley.',
   ],
+  crestValley: [
+    '{id}, piste {knot}. Loven alle jää {actual} mm. Nosta loven pohjaa, kunnes alle jää vähintään {need} mm.',
+    '{id}, point {knot}. The notch leaves {actual} mm beneath it. Raise its bottom to leave at least {need} mm.',
+  ],
+  crestPeak: [
+    '{id}, piste {knot}. Kärjen viereisten pisteiden väli on {actual} mm. Levitä niitä, kunnes väli on vähintään {need} mm.',
+    '{id}, point {knot}. The points on either side of the tip span {actual} mm. Spread them to at least {need} mm.',
+  ],
+  braceEdge: [
+    'Osan {id} vastatuki menee reunan yli {excess} mm. Siirrä korkein kohta lähemmäs osan keskikohtaa tai levennä tyveä.',
+    'The brace on {id} extends {excess} mm past the edge. Bring the high part nearer the middle or widen the foot.',
+  ],
+  braceContact: [
+    'Osan {id} tuen kosketuskorkeus on {actual} mm kohdassa {at} mm. Tarvitaan {need} mm. Korota ja levennä profiilia tuen kohdalla.',
+    'On {id}, the brace has {actual} mm of contact at {at} mm along the foot. It needs {need} mm. Raise and broaden the profile at the brace.',
+  ],
   crestEdge: [
     'Harjanne {id} tarvitsee vapaan yläreunan seinällä {on}.',
     'Crest {id} needs a free length of rim on wall {on}.',

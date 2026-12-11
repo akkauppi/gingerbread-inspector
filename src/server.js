@@ -576,6 +576,7 @@ export async function makeServer({
               inspector({
                 ...context,
                 repairing: true,
+                failedProposal: draft,
                 stockTradeoff: tradeoff,
                 resizeExample: tradeoff ? fittingAlternative(draft.design, state.settings) : null,
                 threadId: proposed.threadId,
@@ -584,8 +585,7 @@ export async function makeServer({
                   context.request +
                   '\nRepair the enclosed design. The measured problem is ' +
                   t('en', error.code, error.args) +
-                  '. Keep this architectural idea, the requested physical features, measured stock, and all independent parts. Rejected design: ' +
-                  JSON.stringify(draft.design),
+                  '. Preserve all independent parts and the original request.',
               });
             let alternative = null,
               rejectedReading = null;

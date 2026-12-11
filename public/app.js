@@ -316,6 +316,10 @@ function settingsForm() {
       'formEdge',
       'formNarrow',
       'profileWeb',
+      'crestValley',
+      'crestPeak',
+      'braceEdge',
+      'braceContact',
     ].includes(notice.code)
       ? btn('fixedStock', 'fixedStock', '', 'minor')
       : '') +
