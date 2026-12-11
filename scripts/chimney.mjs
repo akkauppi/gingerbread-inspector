@@ -22,11 +22,16 @@ try {
     state = result;
   };
   if (oneSheet) await post('example', { variant: 'shark-fountain' });
-  else
+  else {
     await post('turn', {
       first: true,
       image: 'data:image/png;base64,' + (await readFile('examples/sketch.png')).toString('base64'),
     });
+    if (state.proposal) {
+      assert.ok(!state.proposal.study, JSON.stringify(state.proposal.study));
+      await post('accept', {});
+    }
+  }
   const initial = state.design;
   if (oneSheet) {
     await post('settings', {
@@ -52,9 +57,8 @@ try {
   }
   const p = state.proposal;
   assert.ok(p);
+  assert.ok(!p.study, JSON.stringify(p.study));
   if (oneSheet) {
-    if (p.study) console.log('Study retained', p.study, JSON.stringify(p.design));
-    assert.equal(p.study, null);
     assert.equal(p.evaluation.food.length, 1);
     assert.equal(state.settings.food.count, 1);
   }

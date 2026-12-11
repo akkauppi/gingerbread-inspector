@@ -6,7 +6,7 @@ authors:
   - family-names: Kauppi
     given-names: Antti
     website: "https://github.com/akkauppi"
-version: "0.1.0"
+version: "0.2.0-rc.1"
 license: MIT
 repository-code: "https://github.com/akkauppi/gingerbread-inspector"
 abstract: >-

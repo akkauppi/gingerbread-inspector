@@ -1,6 +1,6 @@
 {
   "name": "gingerbread-planning-office",
-  "version": "0.1.0",
+  "version": "0.2.0-rc.1",
   "description": "A Finnish and English gingerbread house workshop with sketch-guided design, 3D assembly, actual-size baking templates and LightBurn-ready SVGs.",
   "author": {
     "name": "Antti Kauppi",

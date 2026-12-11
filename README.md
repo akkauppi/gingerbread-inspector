@@ -2,14 +2,14 @@
 
 Draw a gingerbread house on paper. Inspector Crumb turns the drawing into panels you can rotate, measure and print. Ask for a chimney or move a window, check the change on the model, then issue the baking permit. The workshop runs on localhost in Finnish and English. Sketch interpretation and chat use Codex. The examples, hand editing, 3D views and exports work offline after installation.
 
-**Try it without an account.** Download the shark-fin cottage’s example permit and open the PDFs, or browse the illustrated workshop below. The example uses synthetic artwork and 200 × 150 mm demo boards. [Example permit ZIP](https://github.com/akkauppi/gingerbread-inspector/releases/download/v0.1.0/shark-fin-cottage-en.zip) · [Suomenkielinen lupapaketti](https://github.com/akkauppi/gingerbread-inspector/releases/download/v0.1.0/haievamokki-fi.zip) · [Workshop in pictures](#workshop-in-pictures)
+**Try it without an account.** Open the example permit to see how the shark fins stand up and how the fountain fits on the boards. The packets use synthetic artwork and 200 × 150 mm demo boards. [Example permit ZIP](https://github.com/akkauppi/gingerbread-inspector/releases/download/v0.2.0-rc.1/shark-fin-cottage-en.zip) · [Suomenkielinen lupapaketti](https://github.com/akkauppi/gingerbread-inspector/releases/download/v0.2.0-rc.1/haievamokki-fi.zip) · [Workshop in pictures](#workshop-in-pictures)
 
 ## Open the counter
 
 Use Node.js 22.12+ on Linux, macOS or WSL2.
 
 ```sh
-git clone https://github.com/akkauppi/gingerbread-inspector.git
+git clone --branch v0.2.0-rc.1 https://github.com/akkauppi/gingerbread-inspector.git
 cd gingerbread-inspector
 npm ci
 npm start
@@ -18,6 +18,16 @@ npm start
 Open **[http://127.0.0.1:4377](http://127.0.0.1:4377)**. For the live inspector, sign in with `npx codex login` on this machine. Only the server invokes the [official Codex TypeScript SDK](https://developers.openai.com/codex/sdk/). The sketch, request and model views go to the Codex service. A submission produces one house based on the drawing. A chat edit changes the named dimensions, parts or engraving on that house. The desk checks the result against the measured stock and shows structural changes for approval. *Surprise me* asks for alternative designs. The UI starts in Finnish and remembers FI / EN locally.
 
 **Suomeksi.** Aja `npm ci` ja `npm start`. Avaa yllä oleva osoite, valitse luonnos, kirjoita halutessasi toive ja paina **Lähetä luonnos**. Muru tekee kuvasta yhden mallin. Kirjoita esimerkiksi **Lisää katolle yksi 45 mm korkea savupiippu** ja paina **Pyydä muutos**. Tarkista malli, vertaa mittoja ja hyväksy ehdotus. Seuraavaksi voit pyytää siirtämään piippua 10 mm eteenpäin. Ilman Codexia voit avata sivun alareunasta **Tähtien palautusaseman**, **Haievämökin ja suihkulähteen** tai **Tähtitutkan**, aloittaa esimerkkitalosta tai valita oman kuvan, avata **Muokkaa käsin** ja hyväksyä oman tulkintasi. Aikuinen täyttää kohdan **Levyt ja mitat**. **Myönnä paistolupa** lataa ZIP-paketin ja tallentaa sen myös kansioon `output/`.
+
+## Ensimmäinen työpaja · First workshop
+
+**Suunnittelijoille.** Piirtäkää talo, jollaisen itse haluatte rakentaa. Valitkaa kumpikin kuvasta yksi asia, jonka pitää näkyä myös mallissa. Katsokaa Murun mallia joka puolelta. Jos Muru arvasi väärin, sanokaa suoraan mikä muuttuu. ”Evät ovat hyvät. Siirrä pienempi evä katon etureunaan.” Kun malli on teistä valmis, toinen osoittaa siitä yhden osan ja toinen etsii saman palan levyltä. Vaihtakaa vuoroa.
+
+**For the designers.** Draw a house you’d actually like to build. Each pick one thing Crumb has to get right. Turn the model around. If Crumb guessed wrong, say exactly what to change. “Keep both fins. Move the little one toward the front of the roof.” Trade places and see if you can find the same piece on the model and on a sheet.
+
+**Aikuiselle / For the adult.** Mittaa käytettävissä olevat levyt ennen aloitusta. Tarkista tulosteesta 50 mm:n viiva ja sovita osat kuivina ennen pikeerausta. Measure the available boards before opening the counter. Check the printed 50 mm bar with a ruler and dry-fit the pieces. For a laser mock-up, use the layer and scale checks below. [At the workbench](#at-the-workbench)
+
+**Miten kävi? / How did it go?** Mitä pyysitte, mitä Muru teki ja mikä pala sopi tai jäi sopimatta? What did you ask for, what did Crumb build, and which piece fit or missed? A short description and a part ID are enough. Feedback on GitHub is public. [Send workshop feedback](https://github.com/akkauppi/gingerbread-inspector/issues/new)
 
 ## Workshop in pictures
 
