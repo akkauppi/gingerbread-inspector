@@ -1,0 +1,26 @@
+{
+  "name": "gingerbread-planning-office",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node scripts/browser.mjs",
+    "test:live": "node scripts/live.mjs"
+  },
+  "dependencies": {
+    "@openai/codex-sdk": "0.177.1",
+    "fflate": "0.8.4",
+    "jspdf": "4.2.1",
+    "sharp": "0.35.6",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "playwright": "1.61.0"
+  }
+}

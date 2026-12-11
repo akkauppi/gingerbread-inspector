@@ -1,0 +1,13 @@
+node_modules/
+.workshop/
+output/
+test-results/
+playwright-report/
+.env*
+*.log
+.codex/
+.DS_Store
+.aws/
+auth.json
+*.key
+*.pem

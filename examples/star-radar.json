@@ -1,0 +1,35 @@
+{
+  "title": {
+    "fi": "Tähtitutka",
+    "en": "Star Radar"
+  },
+  "verdict": {
+    "fi": "Luonnoksen terävä tähtisakara antoi idean katon vasemmalle nousevaan kärkeen, jonka takana kaksi lapetta laskee kuin taivaalle suunnattu tutka. Takapäätyyn kaiverrettu komeetta on robotin ensimmäinen löytö, ja halutessasi voit vaihtaa sen uniseen Z-kirjaimeen.",
+    "en": "A point on one of the drawn stars inspired the roof’s sharp left peak and two slopes that trail down to the right, like a radar pointed at the sky. The comet engraved on the back is the robot’s first discovery, and you can swap it for a sleepy Z."
+  },
+  "design": {
+    "version": 1,
+    "width": 122,
+    "length": 146,
+    "wall": 72,
+    "rise": 52,
+    "endExtension": 22,
+    "eave": 13,
+    "facade": "robot",
+    "roof": "snow",
+    "sides": "windows",
+    "opening": false,
+    "roofline": [
+      {
+        "x": 0.21,
+        "y": 1
+      },
+      {
+        "x": 0.38,
+        "y": 0.94
+      }
+    ],
+    "secret": "comet",
+    "sketchMarks": []
+  }
+}

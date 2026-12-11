@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "width": 122,
+  "length": 146,
+  "wall": 72,
+  "rise": 52,
+  "endExtension": 22,
+  "eave": 13,
+  "facade": "robot",
+  "roof": "shingles",
+  "sides": "windows",
+  "opening": false,
+  "sketchMarks": [],
+  "roofline": [
+    {
+      "x": 0.5,
+      "y": 1
+    }
+  ],
+  "secret": "none"
+}
