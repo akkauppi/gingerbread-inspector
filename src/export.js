@@ -201,10 +201,21 @@ function compositePlan(doc, d, parts, ts, k, lang) {
       .setDrawColor(dark)
       .setFillColor(pale)
       .setLineDashPattern(roof ? [1.1, 0.8] : [], 0);
-    doc.rect(px(b.x0), pz(b.y0), (b.x1 - b.x0) * k, (b.y1 - b.y0) * k, roof ? 'S' : 'FD');
+    if (p.passage) {
+      const pier = p.passage.pier,
+        depth = (b.y1 - b.y0) * k;
+      for (const x of [b.x0, b.x1 - pier]) doc.rect(px(x), pz(b.y0), pier * k, depth, 'FD');
+      doc
+        .setLineDashPattern([1.1, 0.8], 0)
+        .line(px(b.x0 + pier), pz((b.y0 + b.y1) / 2), px(b.x1 - pier), pz((b.y0 + b.y1) / 2));
+    } else {
+      doc.rect(px(b.x0), pz(b.y0), (b.x1 - b.x0) * k, (b.y1 - b.y0) * k, roof ? 'S' : 'FD');
+    }
   }
   const target =
-    solids.find((o) => o.p.frame?.role === 'brace') ?? solids.find((o) => o.p.frame?.role === 'side');
+    solids.find((o) => o.p.passage) ??
+    solids.find((o) => o.p.frame?.role === 'brace') ??
+    solids.find((o) => o.p.frame?.role === 'side');
   const zb = target ? bounds(target.pts.map(([x, y, z]) => [x, z])) : site;
   const z = (zb.y0 + zb.y1) / 2 + 0.001;
   doc
@@ -400,7 +411,11 @@ function assemblyPage(d, s, ev, lang, rev) {
     doc.setFont('helvetica', 'normal').setTextColor(dark).setFontSize(11);
     doc.text(
       doc.splitTextToSize(
-        tr((composed ? ['formAssembly', 'baseIce', 'formFinish'] : ['dryFit', 'ice', 'roofStep'])[i]),
+        tr(
+          (composed
+            ? [ev.parts.some((p) => p.passage) ? 'passageAssembly' : 'formAssembly', 'baseIce', 'formFinish']
+            : ['dryFit', 'ice', 'roofStep'])[i],
+        ),
         82,
       ),
       109,
@@ -531,6 +546,7 @@ export function packet({
                 ' · ' +
                 tr(ev.parts.some((q) => q.integral === p.id) ? 'integralRim' : 'profilePair'),
             ),
+            ...(ev.parts.some((p) => p.passage) ? [tr('passageAssembly')] : []),
             ...((d.forms ?? []).some((f) => /^R[1-9]/.test(f.on)) ? [tr('formSeat')] : []),
           ]
         : []),

@@ -547,3 +547,64 @@ test('a stack has hard individual bounds and a printable assignment for each phy
   assert.equal(trial.partCount, 13);
   assert.deepEqual(trial.design.silhouettes, design.silhouettes);
 });
+
+test('a passage has two continuous arched perimeters, broad supporting feet, and an occupiable deck', () => {
+  const lower = {
+    id: 'F1',
+    on: 'ground',
+    x: 0,
+    z: 0,
+    width: 116,
+    depth: 84,
+    height: 76,
+    walls: 'passage',
+    lid: true,
+    detail: 'vents',
+  };
+  const upper = {
+    id: 'F2',
+    on: 'F1-C',
+    x: 0,
+    z: 0,
+    width: 56,
+    depth: 32,
+    height: 37,
+    walls: 'openFront',
+    lid: true,
+    detail: 'bricks',
+  };
+  const design = { ...d, base: 'free', forms: [lower, upper] };
+  const ev = evaluate(design, s),
+    arches = ev.parts.filter((p) => p.passage);
+  assert.deepEqual(
+    arches.map((p) => p.id),
+    ['F1-F', 'F1-B'],
+  );
+  assert.equal(ev.parts.length, 9);
+  for (const p of arches) {
+    const floor = p.outline
+      .filter((v) => v[1] === p.h)
+      .map((v) => v[0])
+      .sort((a, b) => a - b);
+    assert.deepEqual(floor, [0, p.passage.pier, p.w - p.passage.pier, p.w]);
+    assert.ok(p.passage.pier >= s.maxT + s.foodWeb);
+    assert.ok(p.passage.crown >= s.foodWeb);
+    assert.deepEqual(p.holes, []);
+    const sheet = ev.laser.find((sh) => sh.items.some((item) => item.id === p.id));
+    const item = sheet.items.find((item) => item.id === p.id);
+    const expected = placePoints(p.outline, p, item, s.scale).map((pt) => pt.map(round));
+    const cuts = paths(group(fabrication(sheet, ev.parts, s), 'CUT'));
+    assert.equal(cuts.filter((c) => JSON.stringify(coords(c)) === JSON.stringify(expected)).length, 1);
+  }
+  assert.deepEqual(evaluate(design, { ...s, minT: 4, maxT: 10, mockT: 4 }).parts, ev.parts);
+  for (const mode of ['line', 'fill'])
+    for (const lang of ['en', 'fi']) {
+      const files = unzipSync(packet({ design, settings: { ...ready, mode }, revision: 1, lang }));
+      const list = new TextDecoder().decode(files[lang === 'en' ? 'parts.txt' : 'osaluettelo.txt']);
+      assert.ok(list.includes(t(lang, 'passageAssembly')));
+      assert.ok(list.includes(t(lang, 'passageEnd')));
+    }
+  for (const size of [{ width: 69 }, { height: 20 }])
+    issue(() => evaluate({ ...design, forms: [{ ...lower, ...size }] }, s), 'passageWeb');
+  issue(() => evaluate({ ...d, forms: [{ ...lower, on: 'R2' }] }, s), 'passageLevel');
+});

@@ -397,12 +397,13 @@ function render() {
     <div id="viewport">${flat ? (ev[kind].length ? flatView(ev, s, kind, sheet, showCut, showMark) : '<p>' + h(tr('noLayout')) + '</p>') : ''}</div></div>
     <div class="modelTools">${flat ? '<div class="actions">' + ['food', 'laser'].map((k) => btn('stock-' + k, k, '', 'tab', 'aria-pressed="' + (k === kind) + '"')).join('') + '<select id="sheet" aria-label="' + tr('sheet') + '">' + ev[kind].map((board, i) => '<option value="' + i + '" ' + (sheet === i ? 'selected' : '') + '>' + tr('sheet') + ' ' + (i + 1) + ' / ' + ev[kind].length + ' · ' + dims([board.width, board.height]) + '</option>').join('') + '</select></div>' + check('showCut', 'cut', showCut) + check('showMark', 'engrave', showMark) : '<span>' + ico('orbit') + h(tr('orbit')) + '</span><button class="iconBtn" id="resetView" title="' + tr('resetView') + '" aria-label="' + tr('resetView') + '">' + ico('reset') + '</button>'}</div>
     <div class="metrics"><div><span>${h(tr('parts'))}</span><b>${mono(ev.parts.length)}</b></div><div><span>${h(tr('foodStock'))}</span><b>${ev.food.length ? mono(ev.food.length) : '—'}</b></div><div><span>${h(tr('laserStock'))}</span><b>${ev.laser.length ? mono(ev.laser.length) : '—'}</b></div></div>
+    ${displayed.otherTitle && (!state.proposal || showProposal) ? '<div class="otherDesign"><button id="alternative" class="minor">' + ico('cube') + h(tr('compareOther', { title: bi(displayed.otherTitle) })) + '</button></div>' : ''}
     <div class="observations"><div><b>${h(tr('features'))}</b><p>${h(bi(displayed.features))}</p></div><div><b>${h(tr('assumptions'))}</b><p>${h(bi(displayed.assumptions))}</p></div></div>
     <details class="modelDetails"><summary>${h(tr('modelInfo'))}</summary>${select('thickness', 'thickness', ['thin', 'nominal', 'thick', 'mixed', 'mock'], thickness)}<p>${h(bi(displayed.title))}</p><p>${h(tr('outside'))} · ${dims(ev.structure.low)} – ${dims(ev.structure.high)}</p><p>${h(tr('body'))} · ${ev.structure.body ? dims(ev.structure.body) : '—'}</p><p>${h(tr('laser'))} · ${dims(ev.structure.mockOutside)}</p><p>${h(tr('tolerance'))} · ${h(tr('minOverhang'))} ${ev.structure.food.overhang == null ? '—' : round(ev.structure.food.overhang) + ' mm'}. ${h(tr('fitNote'))}</p><table><thead><tr><th>ID</th><th>${tr('parts')}</th><th>${tr('flatDims')}</th></tr></thead><tbody>${ev.parts.map((p) => '<tr><td>' + p.id + '</td><td>' + h(partName(lang, p)) + '</td><td>' + dims([p.w, p.h]) + '</td></tr>').join('')}</tbody></table></details></article></section>
     <section class="card drawer"><button id="toggleManual" aria-expanded="${manual}"><span>${ico('edit', 22)}<b>${h(tr('manual'))}</b></span>${ico('arrow')}</button>${manual ? manualForm() : ''}</section>
     <section class="card drawer"><button id="toggleSheets" aria-expanded="${drawer}"><span>${ico('ruler', 22)}<b>${h(tr('sheets'))}</b><small>${badge()}</small></span>${ico('arrow')}</button>${drawer ? settingsForm() : ''}</section>
     <section class="permit"><div class="permitSeal">${ico('stamp', 36)}</div><div><h2>${h(tr('permitTitle'))}</h2><p>${h(tr('permitHint'))}</p>${check('guide', 'icing', guide)}</div><div>${btn('permit', 'permit', 'stamp', 'red')}${download ? '<a class="download" href="/api/download" download>' + ico('download') + h(tr('download')) + '</a>' : ''}</div></section>
-    <footer><span>${h(tr('office'))} · PP–007</span><div class="actions">${btn('example', 'chooseExample', '', 'minor')}${btn('archive', 'archive', '', 'minor')}${btn('sharkArchive', 'sharkArchive', '', 'minor')}</div></footer></div>
+    <footer><span>${h(tr('office'))} · PP–007</span><div class="actions">${btn('example', 'chooseExample', '', 'minor')}${btn('archive', 'archive', '', 'minor')}${btn('sharkArchive', 'sharkArchive', '', 'minor')}${btn('starWorks', 'starWorks', '', 'minor')}</div></footer></div>
     <div id="notice" role="status" aria-live="polite" class="${message || working ? 'visible ' : ''}${notice?.bad ? 'bad' : ''}">${h(working ? tr(working) : message)}${message && !working ? '<button id="dismiss" aria-label="' + h(tr('close')) + '">×</button>' : ''}</div>`;
   if (!flat)
     dispose = modelView(
@@ -439,9 +440,10 @@ async function action(route, payload, success) {
       const response = await fetch('/api/progress');
       if (!response.ok) return;
       const { stage } = await response.json();
-      if (listening && ['drawing', 'repairing', 'reviewing'].includes(stage) && working !== stage) {
-        working = stage;
-        el('notice').textContent = tr(stage);
+      const label = stage === 'drawing' ? 'drawingStage' : stage;
+      if (listening && ['drawing', 'repairing', 'reviewing'].includes(stage) && working !== label) {
+        working = label;
+        el('notice').textContent = tr(label);
       }
     } catch {
       /* The turn itself owns connection errors. */
@@ -611,6 +613,10 @@ function bind() {
     clean(() => action('example', { variant: 'star-radar' }, 'localExample')),
   );
   click(
+    'starWorks',
+    clean(() => action('example', { variant: 'star-works' }, 'localExample')),
+  );
+  click(
     'sharkArchive',
     clean(() => action('example', { variant: 'shark-fountain' }, 'localExample')),
   );
@@ -641,6 +647,10 @@ function bind() {
       id,
       clean(() => (selected ? message('pendingImage', true) : action('surprise', {}))),
     );
+  click(
+    'alternative',
+    clean(() => (selected ? message('pendingImage', true) : action('alternative', {}))),
+  );
   click('accept', () => action('accept', {}, 'ideaKept'));
   click('discardIdea', () => action('discard', {}, 'ideaClosed'));
   for (const id of ['pick-proposal', 'pick-current'])

@@ -1,0 +1,272 @@
+{
+  "request": {
+    "fi": "Tämä talo pyydystää yöllä putoavat tähdet ja lähettää ne aamulla takaisin taivaalle. Millainen paikka siihen tarvitaan?",
+    "en": "This house catches falling stars at night and sends them back into the sky in the morning. What kind of place would that take?"
+  },
+  "title": {
+    "fi": "Tähtien lentokatto",
+    "en": "The Star Launch Deck"
+  },
+  "verdict": {
+    "fi": "Viimeinen lähtijä saa ravistaa tähtipölyt paanuista! Sun piirroksessa vasen tähti on ylempänä, ja leikkaan saman korkeuseron suoraan kaukalon takaseinään. Siirsin kaukaloa taaksepäin, niin katto on sekä sen pohja että leveä lentokansi avoimen suun edessä. Yöllä tähdet putoavat kaukaloon, ja aamulla ne ottavat paanuriveiltä vauhtia.",
+    "en": "Last star out has to sweep the stardust off the shingles! The star on the left sits higher in your sketch, so I’ll cut that same height difference into the catcher’s back wall. I moved the catcher back so the roof serves as its floor and leaves a wide launch deck outside its open mouth. At night the stars drop into the catcher, and in the morning they run along the shingle rows to take off."
+  },
+  "features": {
+    "fi": "Neliösilmät kapean suun yllä, katon paanurivit ja tähtiparin korkeusero kaukalon sakaroissa.",
+    "en": "Square eyes above a narrow mouth, rows of roof shingles, and two catcher points that echo the stars’ unequal heights."
+  },
+  "assumptions": {
+    "fi": "Alakerran vasen sivu on auki lajitteluhuoneeseen. Umpinaisessa takaseinässä on kaiverrettu ikkuna. Kaukalossa on kaksi sivuseinää ja sakarallinen takaseinä, ja sen etusivu ja yläosa ovat auki.",
+    "en": "The lower left side is open into the sorting room. The solid rear wall has an engraved window. The catcher has two side walls and a pointed back wall, with its front and top open."
+  },
+  "nextIdeas": [
+    {
+      "fi": "Kaiverretaan lentokannelle lähtönuoli!",
+      "en": "Let’s engrave a takeoff arrow on the roof deck!"
+    },
+    {
+      "fi": "Piirretään oikeanpuoleiseen ikkunaan uninen tähti!",
+      "en": "Let’s draw a sleepy star in the right-hand window!"
+    }
+  ],
+  "design": {
+    "version": 1,
+    "base": "free",
+    "forms": [
+      {
+        "id": "F1",
+        "name": {
+          "fi": "Tähtien lajitteluhuone",
+          "en": "Star sorting room"
+        },
+        "on": "ground",
+        "x": 0,
+        "z": 0,
+        "width": 110,
+        "depth": 102,
+        "height": 64,
+        "walls": "openLeft",
+        "lid": true,
+        "detail": "bricks"
+      },
+      {
+        "id": "F2",
+        "name": {
+          "fi": "Tähtikaukalo",
+          "en": "Star catcher"
+        },
+        "on": "F1-C",
+        "x": 0,
+        "z": -18,
+        "width": 88,
+        "depth": 56,
+        "height": 42,
+        "walls": "openFront",
+        "lid": false,
+        "detail": "bricks"
+      }
+    ],
+    "silhouettes": [
+      {
+        "id": "P1",
+        "name": {
+          "fi": "Kaukalon kaksi sakaraa",
+          "en": "Two catcher points"
+        },
+        "on": "F2-B",
+        "x": 0,
+        "z": 0,
+        "width": 66,
+        "height": 36,
+        "direction": "across",
+        "crest": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "x": 0.14,
+            "y": 0.43
+          },
+          {
+            "x": 0.3,
+            "y": 1
+          },
+          {
+            "x": 0.5,
+            "y": 0.35
+          },
+          {
+            "x": 0.73,
+            "y": 0.72
+          },
+          {
+            "x": 0.88,
+            "y": 0.31
+          },
+          {
+            "x": 1,
+            "y": 0
+          }
+        ]
+      }
+    ],
+    "width": 122,
+    "length": 146,
+    "wall": 72,
+    "rise": 52,
+    "endExtension": 22,
+    "eave": 13,
+    "facade": "robot",
+    "roof": "shingles",
+    "sides": "windows",
+    "opening": false,
+    "roofline": [
+      {
+        "x": 0.5,
+        "y": 1
+      }
+    ],
+    "secret": "none",
+    "sketchMarks": []
+  },
+  "other": {
+    "title": {
+      "fi": "Tähtien lähtökatto",
+      "en": "The Star Launch Roof"
+    },
+    "features": {
+      "fi": "Neliösilmät kapean suun yllä, leveän lappeen paanurivit ja tähtiparin korkeusero katon haavissa ja kammassa.",
+      "en": "Square eyes above a narrow mouth, shingle rows on the broad slope, and two roof pieces that echo the unequal heights of the drawn stars."
+    },
+    "assumptions": {
+      "fi": "Oletin, että piiloon jäävällä vasemmalla seinällä on samanlaiset ruutuikkunat kuin oikealla ja kapeammalla vasemmalla lappeella samat paanurivit. Takaseinä on umpinainen, ja siinä on kaiverrettu ikkuna.",
+      "en": "I assumed the hidden left wall has the same divided windows as the right, and the narrower left roof slope has matching shingle rows. The back wall is solid with an engraved window."
+    },
+    "verdict": {
+      "fi": "Aamukampa selvittää tähdiltä takkutukan ennen lentoa! Siirsin harjaa vasemmalle, jotta piirroksen leveällä lappeella on tilaa tähtivahdin työlle. Leikkaan yöhaavin ja aamukamman erikseen ja tuen kummankin alarinteen puolelta omalla tukipalalla. Tähtivahti ottaa tähdet vastaan katon etupäässä ja kantaa ne aamulennolle takapäähän.",
+      "en": "Nobody takes off with bedhead when the Dawn Comb is on duty! I shifted the ridge left to give the star keeper room to work on the broad roof slope from your drawing. I’ll cut the Night Scoop and the Dawn Comb separately and brace each one on its downhill side. The star keeper catches stars at the front of the roof and carries them to the back for their morning flight."
+    },
+    "design": {
+      "version": 1,
+      "base": "cottage",
+      "forms": [],
+      "silhouettes": [
+        {
+          "id": "P1",
+          "name": {
+            "fi": "Yöhaavi",
+            "en": "Night Scoop"
+          },
+          "on": "R2",
+          "x": -6,
+          "z": 43,
+          "width": 52,
+          "height": 44,
+          "direction": "along",
+          "crest": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 0.14,
+              "y": 0.36
+            },
+            {
+              "x": 0.27,
+              "y": 0.78
+            },
+            {
+              "x": 0.42,
+              "y": 0.43
+            },
+            {
+              "x": 0.58,
+              "y": 1
+            },
+            {
+              "x": 0.75,
+              "y": 0.38
+            },
+            {
+              "x": 0.87,
+              "y": 0.63
+            },
+            {
+              "x": 1,
+              "y": 0
+            }
+          ]
+        },
+        {
+          "id": "P2",
+          "name": {
+            "fi": "Aamukampa",
+            "en": "Dawn Comb"
+          },
+          "on": "R2",
+          "x": -6,
+          "z": -44,
+          "width": 46,
+          "height": 35,
+          "direction": "along",
+          "crest": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 0.16,
+              "y": 0.35
+            },
+            {
+              "x": 0.32,
+              "y": 0.74
+            },
+            {
+              "x": 0.51,
+              "y": 0.38
+            },
+            {
+              "x": 0.76,
+              "y": 1
+            },
+            {
+              "x": 1,
+              "y": 0
+            }
+          ]
+        }
+      ],
+      "width": 122,
+      "length": 146,
+      "wall": 72,
+      "rise": 52,
+      "endExtension": 22,
+      "eave": 13,
+      "facade": "robot",
+      "roof": "shingles",
+      "sides": "windows",
+      "opening": false,
+      "roofline": [
+        {
+          "x": 0.44,
+          "y": 1
+        }
+      ],
+      "secret": "none",
+      "sketchMarks": []
+    },
+    "nextIdeas": [
+      {
+        "fi": "Tehdään aamukamman viimeisestä sakarasta pidempi!",
+        "en": "Let’s make the Dawn Comb’s last tooth longer!"
+      },
+      {
+        "fi": "Kaiverretaan yöhaaviin tähtivahdin nimikirjain!",
+        "en": "Let’s engrave the star keeper’s initial on the Night Scoop!"
+      }
+    ]
+  }
+}

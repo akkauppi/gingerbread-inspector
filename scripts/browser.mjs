@@ -18,6 +18,8 @@ const calls = [],
 const arrivalBrief =
   'A little visitor has heard the robot. Build it a separate sheltered landing place beside the house. Keep the house and its listening equipment.';
 let failNext = false;
+let readingToRepair = null;
+let readingRepairCount = 0;
 let invalidSize = false,
   releaseTurn,
   turnStarted;
@@ -30,20 +32,32 @@ async function inspector(ctx) {
     let result;
     if (live) result = await inspect(ctx);
     else {
-      const proposed = ctx.review.draft;
-      // The first reviewer adds a detail. The second tries a through-cut that
-      // the family has not approved. Only the first refinement should survive.
-      const refinement = ctx.fresh
-        ? {
-            ...proposed,
-            title: { fi: 'Tähtikorva', en: 'Star ear' },
-            design: { ...proposed.design, secret: 'comet' },
-          }
-        : { ...proposed, design: { ...proposed.design, opening: true } };
-      result = { refinement, threadId: ctx.threadId };
+      if (ctx.fresh) {
+        assert.ok(ctx.review.alternative.stockUse.food.length);
+        const first = await readFile(ctx.review.image),
+          second = await readFile(ctx.review.alternativeImage);
+        assert.equal(second.subarray(1, 4).toString(), 'PNG');
+        assert.ok(!first.equals(second));
+        result = { selection: 'alternative', refinement: null, threadId: ctx.threadId };
+      } else {
+        const draft = ctx.review.draft;
+        result = {
+          selection: 'primary',
+          refinement: { ...draft, design: { ...draft.design, opening: true } },
+          threadId: ctx.threadId,
+        };
+      }
     }
     reviews.push({ request: ctx.request, refined: !!result.refinement });
     return result;
+  }
+  if (!live && ctx.repairing && readingToRepair) {
+    assert.equal(ctx.threadId, 'fixture-thread');
+    assert.equal(ctx.allowResize, false);
+    readingRepairCount++;
+    const repaired = readingToRepair;
+    readingToRepair = null;
+    return { threadId: ctx.threadId, proposal: repaired };
   }
   if (ctx.request.startsWith('Study fit')) {
     const candidate = {
@@ -123,17 +137,27 @@ async function inspector(ctx) {
         assumptions: { fi: 'Peilatut sivut', en: 'Matching sides' },
       },
     };
-  return {
-    threadId: 'fixture-thread',
-    proposal: {
-      design: { ...ctx.design, roof: ctx.threadId ? 'snow' : 'shingles' },
-      intent: 'focused',
-      nextIdeas: [{ fi: 'Piirrä tähtikartta robotin seinään.', en: 'Draw a star chart on the robot wall.' }],
-      verdict: { fi: 'Robottisilmät hyväksytty.', en: 'Robot eyes approved.' },
-      features: { fi: 'Robotti ja paanut.', en: 'Robot and shingles.' },
-      assumptions: { fi: 'Symmetriset sivut.', en: 'Matching sides.' },
-    },
+  const proposal = {
+    title: { fi: 'Tähtipaja', en: 'Star workshop' },
+    design: { ...ctx.design, roof: ctx.threadId ? 'snow' : 'shingles' },
+    intent: ctx.fresh ? 'explore' : 'focused',
+    nextIdeas: [{ fi: 'Piirrä tähtikartta robotin seinään.', en: 'Draw a star chart on the robot wall.' }],
+    verdict: { fi: 'Robottisilmät hyväksytty.', en: 'Robot eyes approved.' },
+    features: { fi: 'Robotti ja paanut.', en: 'Robot and shingles.' },
+    assumptions: { fi: 'Symmetriset sivut.', en: 'Matching sides.' },
   };
+  const alternative = ctx.fresh
+    ? {
+        ...proposal,
+        title: { fi: 'Tähtikorva', en: 'Star ear' },
+        design: { ...proposal.design, secret: 'comet', roofline: [{ x: 0.38, y: 1 }] },
+      }
+    : null;
+  if (alternative) {
+    readingToRepair = structuredClone(alternative);
+    alternative.design.roofline = [{ x: 0.01, y: 1 }];
+  }
+  return { threadId: 'fixture-thread', proposal, alternative };
 }
 const server = await makeServer({
   data: path.join(temp, 'state'),
@@ -201,7 +225,29 @@ try {
       state.evaluation.laser.length,
     );
   }
-  if (!live) assert.equal(state.design.secret, 'comet');
+  if (!live) {
+    assert.equal(state.design.secret, 'comet');
+    assert.equal(state.otherTitle.en, 'Star workshop');
+    assert.match(await q('alternative').textContent(), /Tähtipaja/);
+    const chosen = state.design;
+    state = await post('alternative', 'alternative');
+    assert.deepEqual(state.design, chosen);
+    assert.equal(state.proposal.title.en, 'Star workshop');
+    await click('en');
+    await page.reload();
+    await q('pick-current').waitFor();
+    assert.equal(await q('alternative').count(), 0);
+    await click('pick-current');
+    await click('pick-proposal');
+    state = await post('accept', 'accept');
+    assert.equal(state.title.en, 'Star workshop');
+    state = await post('undo', 'undo');
+    assert.deepEqual(state.design, chosen);
+    await click('fi');
+    assert.equal(readingRepairCount, 1);
+    assert.equal(calls.length, 1);
+    assert.equal(reviews.length, 1);
+  }
   assert.equal(calls[0].image, true);
   assert.equal(calls[0].language, 'fi');
   await shot('01-lupatiski');
@@ -423,6 +469,25 @@ try {
   } finally {
     await new Promise((ok) => reopened.close(ok));
   }
+  await page.reload();
+  await q('starWorks').waitFor();
+  const deck = await post('starWorks', 'example');
+  assert.equal(deck.design.base, 'free');
+  assert.deepEqual(
+    [deck.evaluation.parts.length, deck.evaluation.food.length, deck.evaluation.laser.length],
+    [7, 3, 2],
+  );
+  const second = await post('alternative', 'alternative');
+  assert.equal(second.proposal.design.base, 'cottage');
+  assert.deepEqual(
+    [
+      second.proposal.evaluation.parts.length,
+      second.proposal.evaluation.food.length,
+      second.proposal.evaluation.laser.length,
+    ],
+    [10, 6, 2],
+  );
+  assert.deepEqual((await post('accept', 'accept')).design, second.proposal.design);
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify(

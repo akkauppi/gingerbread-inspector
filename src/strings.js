@@ -40,6 +40,7 @@ const entries = {
     'Study saved. Revise it in chat or return to the current house before issuing a permit.',
   ],
   designReady: ['Ehdotus on piirustuspöydällä.', 'The proposal is on the drawing board.'],
+  starWorks: ['Avaa tähtien palautusasema', 'Open the fallen-star workshop'],
   sharkArchive: ['Avaa haievämökki ja suihkulähde', 'Open shark-fin cottage and fountain'],
   editAddition: ['Lisäosien mitat', 'Additional structure dimensions'],
   positionX: ['Siirto sivulle', 'Offset across'],
@@ -76,6 +77,20 @@ const entries = {
     'Osat {id} ja {other} osuvat yhteen. Siirrä uutta rakennusosaa tai vaihda alustaa.',
     'Structures {id} and {other} collide. Move the new structure or choose another support.',
   ],
+  compareOther: ['Vertaa toiseen luonnokseen · {title}', 'Compare the other design · {title}'],
+  passageLevel: [
+    'Käytävän {id} jalat tarvitsevat tasaisen alustan. Sovita se pöydälle tai kannelle.',
+    'Passage {id} needs level footing. Place it on the ground or a flat lid.',
+  ],
+  passageWeb: [
+    'Käytävän {id} pilarit tai kaaren laki jäävät liian ohuiksi. Päädyn vähimmäismitat ovat {width} × {height} mm näillä asetuksilla.',
+    'The piers or crown of passage {id} are too thin. The end needs at least {width} × {height} mm with these settings.',
+  ],
+  passageAssembly: [
+    'Käännä kaariaukot vastakkain. Sovita molemmat jalat alustalle ja tue päädyt, kunnes pikeeri pitää.',
+    'Face the arches toward each other. Dry-fit both feet on the support and brace the ends until the icing holds.',
+  ],
+  passageEnd: ['Kaaripääty', 'Arched end'],
   formLip: ['Osan {id} kansi tarvitsee lisää päätyvaraa.', 'The lid of {id} needs more end overhang.'],
   formWindow: [
     'Säilytä päärungon takaseinä pyydettyä ikkuna-aukkoa varten.',
@@ -121,12 +136,12 @@ const entries = {
     'Three roof facets continue to the rear gable. The back has an engraved window and a tiny comet.',
   ],
   surprise: ['Yllätä minut', 'Surprise me'],
-  idea: ['Tarkastajan koesuunnitelma', 'Inspector’s design experiment'],
+  idea: ['Murun rakennusehdotus', 'Crumb’s building proposal'],
   compare: ['Nykyinen talo', 'Current house'],
   candidate: ['Kokeile ehdotusta', 'View proposal'],
   keepIdea: ['Valitse tämä talo', 'Keep this house'],
   keepCurrent: ['Pidä nykyinen talo', 'Keep current house'],
-  another: ['Toinen yllätys', 'Another surprise'],
+  another: ['Pyydä vielä yksi idea', 'Ask for another idea'],
   chooseIdea: [
     'Valitse ehdotus tai pidä nykyinen talo ennen seuraavaa muutosta.',
     'Choose the proposal or keep the current house before the next change.',
@@ -302,7 +317,7 @@ const entries = {
   ],
   undoDone: ['Edellinen versio palautettu.', 'Previous revision restored.'],
   interpret: ['Tulkitse luonnos', 'Interpret the sketch'],
-  drawing: ['Muru piirtää taloa…', 'Crumb is drawing the house…'],
+  drawingStage: ['Muru piirtää taloa…', 'Crumb is drawing the house…'],
   repairing: ['Muru sovittaa paloja uudelleen…', 'Crumb is adjusting the pieces to fit…'],
   reviewing: [
     'Muru vertaa koottua taloa luonnokseesi…',
@@ -530,5 +545,7 @@ export const t = (lang, key, args = {}) => {
 
 export function partName(lang, p) {
   const role = t(lang, p.id);
-  return [p.name?.[lang], role, p.integralName?.[lang]].filter(Boolean).join(' · ');
+  return [p.name?.[lang], p.passage ? t(lang, 'passageEnd') + ' · ' + role : role, p.integralName?.[lang]]
+    .filter(Boolean)
+    .join(' · ');
 }

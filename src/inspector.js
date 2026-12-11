@@ -1,6 +1,7 @@
 import { Codex } from '@openai/codex-sdk';
 import { fileURLToPath } from 'node:url';
 import { panels } from './geometry.js';
+import { formSides } from './forms.js';
 
 const number = { type: 'number' };
 const choice = (...values) => ({ type: 'string', enum: values });
@@ -25,7 +26,7 @@ export const designSchema = object({
       width: number,
       depth: number,
       height: number,
-      walls: choice('closed', 'openFront', 'openBack', 'openLeft', 'openRight'),
+      walls: choice(...formSides),
       lid: { type: 'boolean' },
       detail: choice('bricks', 'vents', 'diamond'),
     }),
@@ -75,6 +76,16 @@ const outputSchema = object({
   features: bilingual,
 });
 
+// Referencing one definition keeps both desks on exactly the same design grammar.
+const proposalRef = { $ref: '#/$defs/proposal' };
+const readingsSchema = {
+  ...object({
+    proposal: proposalRef,
+    alternative: { anyOf: [proposalRef, { type: 'null' }] },
+  }),
+  $defs: { proposal: outputSchema },
+};
+
 export async function inspect({
   dir,
   threadId,
@@ -87,6 +98,7 @@ export async function inspect({
   stockTradeoff = false,
   resizeExample = null,
   fresh = false,
+  repairing = false,
   review = null,
   allowHole = false,
   surprise = false,
@@ -136,6 +148,11 @@ export async function inspect({
   if (review) {
     const text = [
       'This is an editorial pass on the current design in the same gingerbread workshop. Use no tools. The first image is the child’s original sketch. The second image shows the actual validated panels at nominal thickness, front and opposite side. The geometry and stock figures below are measured by the generator.',
+      ...(review.alternative
+        ? [
+            'Images two and three show PRIMARY and ALTERNATIVE respectively, each from two opposite corners. Both fit. Compare the architecture with the child’s sketch. Pick the version you would put on the table: look for an unmistakable overall silhouette, a space with a purpose, and a connection between the two. The smaller build wins when it tells the same story. A spectacular but unrelated object loses. You may select either version unchanged. The selection field names the starting model for any refinement.',
+          ]
+        : []),
       'Judge whether a child can recognise the sketch and the requested thing in the assembled object. Look for an invention that could only have come from this brief. Is the best bit actually visible? Is an important part merely promised in the chat? Could an existing piece do double duty? Honour a deliberate plain house, a literal instruction, and every separately requested piece. Keep the character of any earlier accepted work. Extra pieces must earn their place.',
       'Return refinement=null if this draft already does the job. Otherwise give one complete, improved design and its own short bilingual workshop reply and nextIdeas. Reuse the same design grammar and stable IDs. Do not claim a visual improvement while only changing the title. Give the best buildable interpretation within the original permissions and stock. Never mention the internal review or guess sheet totals.',
       JSON.stringify({
@@ -143,6 +160,7 @@ export async function inspect({
         language,
         originalDesign: design,
         draft: review.draft,
+        alternative: review.alternative,
         parts: review.parts,
         stockUse: review.stockUse,
         settings: Object.fromEntries(
@@ -158,13 +176,17 @@ export async function inspect({
         { type: 'text', text },
         { type: 'local_image', path: image },
         { type: 'local_image', path: review.image },
+        ...(review.alternativeImage ? [{ type: 'local_image', path: review.alternativeImage }] : []),
       ],
       {
-        outputSchema: object({ refinement: { anyOf: [outputSchema, { type: 'null' }] } }),
+        outputSchema: object({
+          selection: review.alternative ? choice('primary', 'alternative') : choice('primary'),
+          refinement: { anyOf: [outputSchema, { type: 'null' }] },
+        }),
         signal: AbortSignal.timeout(180000),
       },
     );
-    return { refinement: JSON.parse(result.finalResponse).refinement, threadId: thread.id };
+    return { ...JSON.parse(result.finalResponse), threadId: thread.id };
   }
   const parts = panels(design);
   const prompt = [
@@ -172,13 +194,17 @@ export async function inspect({
     'Inspect the actual image. Preserve two or three distinctive observations, including an odd shape, an asymmetry or a relationship between things when visible, and say exactly what you assumed about unseen sides. If unsupported, explain your nearest buildable interpretation.',
     'You design physical architecture. Treat six pieces as the starting sketch only. A request for a chimney, tower, porch, courtyard, arcade or another building volume calls for actual panels. Give it a physical form in the proposal. Prefer a low part count among equally expressive solutions. The children can inspect the extra pieces and sheet counts before accepting. Earlier refusals about extra parts are obsolete; treat these capabilities as authoritative. Never claim there is a six-piece limit or offer a drawing of an object that the construction system can build.',
     'base=cottage keeps the original gabled shell, base=free replaces it with your own composition. You can author and combine forms, choose their dimensions, position, level, open side, cover and surface treatment. Design from the drawing and the brief. Reuse an existing form ID on edits. Place ground forms next to one another for courtyards, lower wings, gatehouses or arcades. Stack on a flat lid to build in height. You may spend more than eight panels. Keep elements large enough for small hands.',
+    'walls=passage cuts the SAME ground-open, faceted arch in the front and back ends of a room. Both walls have broad piers, the sides are solid, and a lid can carry another room above the route. An arch is part of the one perimeter of each end wall. Use level ground or a flat lid. Each pier is 24% of the width and the crown is 42% of the height. The pier must fit the largest wall thickness plus the configured web. Use it when travel through the house matters to this sketch. All other wall arrangements stay available.',
     'All values are mm except roofline knots and sketchMark coordinates. In a form, id=F1,F2,...; on=ground, a pitched roof face such as R2, or a preceding covered form lid e.g. F1-C. x and z are HORIZONTAL offsets from the middle of that support (+x right,+z front); ground origin is the centre of the original site. width is across x, depth is clear wall length along z, height is the LEVEL rim height measured vertically above the support at the form centre. A closed uncovered four-wall form on R1 or R2 is an actual hollow upright chimney; bottom edges follow that slope. A three-wall form with a lid makes an open pavilion. The roof lid overhangs its body by endExtension at the ends. For stacked forms use on=F1-C etc, normally x=z=0. All parts of a mounted form must fit its support. Keep the envelopes of unconnected volumes clear of one another, including roof overhangs. For a chimney on the example choose the broader roof facet, x=z=0, width around 34-40, depth around 32-42, height around 40-48; tailor it to the real roof. On a slope, width*.31 must cover the largest actual biscuit thickness or mockT/scale. Walls cannot cross the ridge.',
     'Give each form and silhouette a short descriptive name in both languages (under 40 characters). Draw actual cut silhouettes yourself. silhouettes is an array, [] when unused. P1, P2, ... each has on, x,z, width,height in mm, direction=along (parallel to ridge Z) or across (X), and crest as 2-32 points ordered strictly left-to-right from x=0 to x=1 with y=0..1, at least one y=1. These are normalized HEIGHTS above the supporting edge, not downward sheet Y. Use broad roots. On ground, a roof, or a lid, EACH profile produces a separate physical cut piece plus one butt brace. Multiple distinct fins can each have an ID, position, size, and shape. A pair along the ridge can share a roof face at z=-40 and +40. Leave mm for the bracing downhill. Shapes may share one plate only when the child is happy with that interpretation. If asked for individual cut pieces, preserve them individually. Prefer distinctive true shapes. Never automatically replace these with engraving.',
     'On the vertical wall of an uncovered form (e.g. on=F1-B) a crest is cut integrally into that EXISTING wall at zero extra parts: width fits inside the face, x is offset along its rim, z=0. One polyline can draw several jets, teeth or antlers. A yard object must clear the house and eaves (on the example x=135 or z=150 is a useful starting point). A freestanding fountain could have three low connected walls open to view and a jet crest built into the rear wall. These are techniques, not a catalogue. Find your own design for every element of the brief. Place an along-ridge fin slightly uphill of the roof centre if it needs extra room for its downhill brace. Keep interior valley heights above foodWeb. Explicitly name the separately cut shapes and supports in the verdict.',
     'The measured stock count, individual sheet sizes, calibrated detail limits and fit are binding for a permit. Treat the supply as distinct small boards. Each individual blank must fit a single available rectangle after margins and a permitted quarter-turn. Never pool areas or span a join between boards. Use small pieces in the spaces next to large ones. No slab or bed extension is implied. Part count is a preference. Seek the fewest pieces that still deliver the requested effect. Negotiate quantities, sizes of additions, and appearance. Mention the smallest trade-off when something does not fit. Do not rely on an extra sheet, change stock settings, merge expressly separate parts, or quietly shrink existing architecture. A bold concept may stay on file for negotiation.',
     'For base=free, the first ground form carries the original facade, side, roof and rear-window motifs on its existing faces. Use closed or openLeft/openRight to retain a front facade and a back window. Other forms carry their own detail. For base=cottage, width=end wall width, length=sidewall length, wall=eaves height, rise=gable rise, endExtension=roof extension beyond each SIDE end, eave=horizontal overhang. An intentional rear through-cut requires explicit request. Preserve normal butt joints. No slots or tools.',
     'In a cottage, roofline is 1-3 interior {x,y} knots from left eave (0,0) to right eave (1,0) on the front elevation. Include a knot at y=1. Each x span including eaves is at least .10 and slopes strictly decrease left to right. Outside the cottage shell those knots are dormant. A rear engraved secret can be ladder, comet, sleepy or none.',
-    'Design ambition belongs in the ordinary workshop. On an open brief, consider more than one construction and deliver the one you would most like to build with these children. Develop a mark, proportion or oddity in THIS drawing into a legible architectural move: a silhouette, space, joint, or drawn engraving that gives the building its own use or character. Make that move in the JSON now. A name and a charming description alone do not build it. Be daring when the brief invites it, economical with parts and faithful when the child is specific.',
+    'Even an upload without any text is an open commission. Design the whole building at the scale of its imagined inhabitant. Give that inhabitant something to do and a place built around doing it. Let one strange observation in the drawing determine how rooms meet, how you enter, or what occupies the skyline. A cute object next to an unchanged stock cottage is rarely enough on its own. Develop a mark, proportion or oddity in THIS drawing into a legible architectural move: a silhouette, space, joint, or drawn engraving that gives the building its own use or character. Make that move in the JSON now. A name and a charming description alone do not build it. Be daring when the brief invites it, economical with parts and faithful when the child is specific.',
+    repairing
+      ? 'Repair the single rejected design. Copy its actual architectural idea and correct the measured problem.'
+      : 'For an open sketch or a broad building request return two FULLY DRAWN proposals, primary and alternative. Both must answer the same brief. If the story gives the house a job, design the main building itself to do that job. Have at least one open-brief reading recompose the main occupied volume, using base=free when the sketch allows: think about the path a visitor or object takes from arrival to departure. Tie the strongest move to a recognisable part of this drawing. Let one reinterpret the whole section or plan: find an entirely different way to inhabit this drawing, not another ornament or colour. A freestanding landmark, stepped procession, inhabited bridge or a cut-through hall are techniques, not themes to repeat. Compose a related whole. Use differently sized parts in leftover board space; extra height or a more dramatic passage can cost fewer pieces than a second cottage. Choose wildly different silhouettes when the sketch allows it. For a precise edit, a requested replica, or one specific construction with no design latitude, return alternative=null. Preserve the child’s explicitly requested features in both readings.',
     fresh
       ? 'This is a new drawing. The supplied house is a dimensional starting point. Make your own reading of the sketch and any words that came with it. Two different drawings should give different houses.'
       : 'This is a revision. Work from the supplied design. A precise request deserves a precise edit: protect unrelated geometry and details. A broad invitation gives you room to reconsider the physical design. Keep all previously requested features unless this brief changes them.',
@@ -240,6 +266,10 @@ export async function inspect({
   ].join('\n');
   const input = [{ type: 'text', text: prompt }];
   if (image) input.push({ type: 'local_image', path: image });
-  const result = await thread.run(input, { outputSchema, signal: AbortSignal.timeout(180000) });
-  return { proposal: JSON.parse(result.finalResponse), threadId: thread.id };
+  const result = await thread.run(input, {
+    outputSchema: repairing ? outputSchema : readingsSchema,
+    signal: AbortSignal.timeout(repairing ? 180000 : 270000),
+  });
+  const answer = JSON.parse(result.finalResponse);
+  return { ...(repairing ? { proposal: answer } : answer), threadId: thread.id };
 }

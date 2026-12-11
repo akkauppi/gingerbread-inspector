@@ -15,11 +15,21 @@ npm ci
 npm start
 ```
 
-Open **[http://127.0.0.1:4377](http://127.0.0.1:4377)**. For the live inspector, sign in with `npx codex login` on this machine. Only the server invokes the [official Codex TypeScript SDK](https://developers.openai.com/codex/sdk/). A submitted sketch and its written brief go to the Codex service together. On a new sketch or an architectural change, Crumb gets a second look at the drawing beside two rendered views of her buildable draft. She can keep it or make one refinement. That extra SDK turn takes time. A precise engraving edit usually needs just one turn. The UI starts in Finnish and remembers FI / EN locally.
+Open **[http://127.0.0.1:4377](http://127.0.0.1:4377)**. For the live inspector, sign in with `npx codex login` on this machine. Only the server invokes the [official Codex TypeScript SDK](https://developers.openai.com/codex/sdk/). A submitted sketch and its written brief go to the Codex service together. An open brief gets two architectural readings. The desk generates both sets of panels and nests them on the measured boards. Crumb compares the viable models with the sketch from two opposite viewpoints. When two distinct designs fit, **Compare the other design** lets the children inspect either and choose which one to bake, even after reloading the page. A reading that misses a fit check may take an extra repair turn. A precise engraving edit usually needs one turn. The UI starts in Finnish and remembers FI / EN locally.
 
-**Suomeksi.** Aja `npm ci` ja `npm start`. Avaa yllä oleva osoite, valitse luonnos, kirjoita halutessasi toive ja paina **Lähetä luonnos**. Muru vertaa koottua mallia piirrokseen. Jatka omin sanoin tai muokkaa Murun ehdottamaa toivetta. **Pyydä muutos** tuo uuden rakennusidean vanhan rinnalle. Ilman Codexia voit avata sivun alareunasta **Haievämökin ja suihkulähteen** tai **Tähtitutkan**, aloittaa esimerkkitalosta tai valita oman kuvan, avata **Muokkaa käsin** ja hyväksyä oman tulkintasi. Aikuinen täyttää kohdan **Levyt ja mitat**. **Myönnä paistolupa** lataa ZIP-paketin ja tallentaa sen myös kansioon `output/`.
+**Suomeksi.** Aja `npm ci` ja `npm start`. Avaa yllä oleva osoite, valitse luonnos, kirjoita halutessasi toive ja paina **Lähetä luonnos**. Avoimesta toiveesta Muru piirtää kaksi erilaista taloa. Jos molemmat mahtuvat levyille, **Vertaa toiseen luonnokseen** tuo toisenkin tiskille. Jatka omin sanoin tai muokkaa Murun ehdottamaa toivetta. **Pyydä muutos** tuo uuden rakennusidean vanhan rinnalle. Ilman Codexia voit avata sivun alareunasta **Tähtien palautusaseman**, **Haievämökin ja suihkulähteen** tai **Tähtitutkan**, aloittaa esimerkkitalosta tai valita oman kuvan, avata **Muokkaa käsin** ja hyväksyä oman tulkintasi. Aikuinen täyttää kohdan **Levyt ja mitat**. **Myönnä paistolupa** lataa ZIP-paketin ja tallentaa sen myös kansioon `output/`.
 
 ## Workshop in pictures
+
+**Who puts the stars back?** We gave Crumb the robot drawing and one ordinary brief. “This house catches falling stars at night and sends them back into the sky in the morning. What kind of place would that take?”
+
+Her **Star Launch Deck** has a sorting room downstairs and a three-sided catcher upstairs. The two uneven stars in the drawing became points cut into its back wall. Move the catcher to the back of the roof and the shingles in front become a runway. Seven pieces fit on **three dough boards and two mock-up boards**.
+
+![The robot sorting room and its open-sided rooftop catcher, with the original sketch, runway and board counts at the Finnish desk](docs/screenshots/07-star-works.png)
+
+Crumb drew a second answer to the same brief. On the **Star Launch Roof**, a sloping work surface carries a Night Scoop and a Dawn Comb. Each has a separate cut profile and brace. This version uses **ten pieces, six dough boards and two mock-up boards**. Both use the same 200 × 150 mm stock. Open *Fallen-star workshop* at the foot of the desk, choose *Compare the other design* and orbit both before spending the dough. Switching between these saved readings works offline. [Both designs and their workshop dialogue](examples/star-works.json)
+
+![The competing sloped-roof workshop in English, with its scoop and comb, measured board comparison and choice of house](docs/screenshots/08-other-reading.png)
 
 **1. Submit the sketch.** We uploaded the robot bakery and told Crumb it listens to stars. She picked up a wonky star in the drawing and cut the robot a rooftop ear. On her second look she moved the ear toward the robot’s face and engraved a whisper on it. The ear and its brace bring the house to eight pieces on six dough boards and two mock-up boards. We also sent the drawing with the text box empty. That time, Crumb picked out the two uneven stars and stood them in the yard, each on its own brace.
 
@@ -45,7 +55,7 @@ Open **[http://127.0.0.1:4377](http://127.0.0.1:4377)**. For the live inspector,
 
 ![A3 permit drawing of the cottage and landing shelter, including a plan, section, four elevations and Finnish architectural title block](docs/screenshots/04-drawings.png)
 
-The workshop screenshots use the synthetic sketch and example measurements. The shark and fountain geometry comes from an account-backed Codex turn. The two archived examples have edited bilingual dialogue. The architectural image is a rendered permit PDF.
+The workshop screenshots use the synthetic sketch and example measurements. The shark and fountain geometry comes from an account-backed Codex turn. Star Radar and the shark cottage have edited bilingual dialogue. The fallen-star workshop preserves both live design proposals and their dialogue. The architectural image is a rendered permit PDF.
 
 ## At the workbench
 
@@ -66,7 +76,7 @@ node scripts/chimney.mjs --one-sheet # Negotiate a single fixed dough sheet
 npm run test:browser -- --live  # Actual upload, resumed chat, recovery and download
 ```
 
-The versioned [example house](examples/house.json), [stock settings](examples/stock.json) and [synthetic sketch](examples/sketch.png) are the starting case. The [archived Star Radar case](examples/star-radar.json) preserves the live inspector’s design and bilingual pitch. Open the [shark and fountain case](examples/shark-fountain.json) to see independent braced panels and a crest cut integrally into an existing wall. Designs can use ground wings, open pavilions, stacked rooms, or hollow chimneys on a pitched roof. Forms and profiles share fixed butt joints, the calibrated detail checks and the measured stock. Nesting tries several deterministic orders and allowed rotations. A failed search reports the affected piece and a stock adjustment. Local checks cover the files and browser flow. Real LightBurn import, actual-size printer output and physical mock-up fit still need a workshop check.
+The versioned [example house](examples/house.json), [stock settings](examples/stock.json) and [synthetic sketch](examples/sketch.png) are the starting case. The [archived Star Radar case](examples/star-radar.json) preserves the live inspector’s design and bilingual pitch. Open the [shark and fountain case](examples/shark-fountain.json) to see independent braced panels and a crest cut integrally into an existing wall. Designs can use ground wings, open pavilions, stacked rooms, hollow chimneys or a walk-through hall. The hall gets a faceted arch in each end panel, with a solid band over the opening and broad piers on either side. Its deck can carry another room. Forms and profiles share fixed butt joints, the calibrated detail checks and the measured stock. Nesting tries several deterministic orders and allowed rotations. A failed search reports the affected piece and a stock adjustment. Local checks cover the files and browser flow. Real LightBurn import, actual-size printer output and physical mock-up fit still need a workshop check.
 
 ## License and citation
 

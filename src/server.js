@@ -16,6 +16,7 @@ const sample = await json(path.join(root, 'examples/house.json')),
   stock = await json(path.join(root, 'examples/stock.json'));
 const archived = await json(path.join(root, 'examples/star-radar.json'));
 const shark = await json(path.join(root, 'examples/shark-fountain.json'));
+const starWorks = await json(path.join(root, 'examples/star-works.json'));
 const bi = (k) => ({ fi: t('fi', k), en: t('en', k) });
 const initial = () => ({
   house: randomUUID(),
@@ -108,6 +109,41 @@ export function designVerdict(verdict, aside) {
     }),
   );
 }
+// Only these fields travel with an alternative. Its house, sketch and thread
+// belong to the same brief, and the pair never contains nested alternatives.
+function designFields({ design, title, features, assumptions, nextIdeas, verdict, aside }) {
+  return {
+    design,
+    title,
+    features,
+    assumptions,
+    nextIdeas: nextIdeas ?? [],
+    verdict: aside ? designVerdict(verdict, aside) : verdict,
+  };
+}
+function structureKey(d) {
+  return JSON.stringify([
+    d.base ?? 'cottage',
+    (d.forms ?? []).map((f) => [f.id, f.on, f.x, f.z, f.width, f.depth, f.height, f.walls, f.lid]),
+    (d.silhouettes ?? []).map((p) => [
+      p.id,
+      p.on,
+      p.x,
+      p.z,
+      p.width,
+      p.height,
+      p.direction,
+      p.crest.map((k) => [k.x, k.y]),
+    ]),
+  ]);
+}
+function differentBuildings(a, b) {
+  return (
+    structureKey(a) !== structureKey(b) ||
+    dimensions.some((k) => a[k] !== b[k]) ||
+    (a.base !== 'free' && JSON.stringify(profileOf(a)) !== JSON.stringify(profileOf(b)))
+  );
+}
 function validTitle(title) {
   return ['fi', 'en'].every(
     (l) => typeof title?.[l] === 'string' && title[l].trim() && title[l].length < 150,
@@ -157,6 +193,11 @@ export async function makeServer({
         ? {
             image: state.pending.image ? '/api/sketch?v=' + state.pending.house : '/example.png',
             title: state.pending.title,
+            otherTitle:
+              state.pending.other &&
+              (state.pending.house !== c.house || differentBuildings(state.pending.other.design, c.design))
+                ? state.pending.other.title
+                : null,
             design: state.pending.design,
             features: state.pending.features,
             assumptions: state.pending.assumptions,
@@ -174,6 +215,7 @@ export async function makeServer({
       demoBoards: { food: stock.food, laser: stock.laser },
       image: c.image ? '/api/sketch?v=' + c.house : '/example.png',
       title: c.title,
+      otherTitle: c.other?.title,
       nextIdeas: c.nextIdeas ?? (c.event === 'initial' ? [bi('listeningBrief'), bi('arrivalBrief')] : []),
       features: c.features,
       assumptions: c.assumptions,
@@ -264,6 +306,7 @@ export async function makeServer({
           '/api/surprise',
           '/api/accept',
           '/api/discard',
+          '/api/alternative',
         ].includes(url)
       )
         return send(404, { code: 'unavailable' });
@@ -275,10 +318,31 @@ export async function makeServer({
         if (!['fi', 'en'].includes(b.lang)) fail('invalid');
         if (
           state.pending &&
-          !['/api/surprise', '/api/accept', '/api/discard', '/api/turn', '/api/settings'].includes(url)
+          ![
+            '/api/surprise',
+            '/api/accept',
+            '/api/discard',
+            '/api/turn',
+            '/api/settings',
+            '/api/alternative',
+          ].includes(url)
         )
           fail('chooseIdea');
-        if (url === '/api/accept') {
+        if (url === '/api/alternative') {
+          const source = state.pending ?? current();
+          if (!source.other) fail('unavailable');
+          const candidate = preview(source.other.design, state.settings);
+          await save({
+            ...state,
+            pending: {
+              ...source,
+              ...source.other,
+              other: designFields(source),
+              study: candidate.issue ?? null,
+              delta: changes(preview(current().design, state.settings), candidate),
+            },
+          });
+        } else if (url === '/api/accept') {
           if (!state.pending) fail('stale');
           if (state.pending.study) fail('studyOnly');
           await commit(state.pending);
@@ -303,6 +367,7 @@ export async function makeServer({
           await save({ ...state, history: state.history.slice(0, -1) });
         } else if (url === '/api/example') {
           const rec = { ...initial(), event: 'localExample' };
+          if (b.variant === 'star-works') Object.assign(rec, starWorks);
           if (b.variant === 'shark-fountain') Object.assign(rec, shark, { request: bi('sharkArchive') });
           if (b.variant === 'star-radar') {
             Object.assign(rec, archived, {
@@ -318,6 +383,7 @@ export async function makeServer({
           evaluate(design, state.settings);
           const rec = {
             ...current(),
+            other: null,
             design,
             nextIdeas: [],
             event: b.choice ? 'localChoice' : 'manualSaved',
@@ -416,64 +482,13 @@ export async function makeServer({
             };
             stage = 'drawing';
             proposed = await inspector(context);
-            const structureKey = (design) =>
-              JSON.stringify([
-                design.base ?? 'cottage',
-                (design.forms ?? []).map((f) => [
-                  f.id,
-                  f.on,
-                  f.x,
-                  f.z,
-                  f.width,
-                  f.depth,
-                  f.height,
-                  f.walls,
-                  f.lid,
-                ]),
-                design.silhouettes ?? [],
-              ]);
             const validatePhysical = (candidate) => {
               const ev = evaluate(candidate, state.settings);
               if (surprise && structureKey(candidate) === structureKey(c.design)) fail('ideaError');
               return ev;
             };
-            let study = null,
-              evaluation;
-            const seenIssues = new Set();
-            for (let attempt = 0; ; attempt++) {
-              try {
-                evaluation = validatePhysical(proposed.proposal.design);
-                break;
-              } catch (err) {
-                if (!(err instanceof Issue)) throw err;
-                const signature = JSON.stringify([err.code, err.args]);
-                if (attempt >= 2 || seenIssues.has(signature)) {
-                  if (err.code === 'ideaError') throw err;
-                  const draft = preview(proposed.proposal.design, state.settings);
-                  if (!draft.issue) throw err;
-                  study = draft.issue;
-                  break;
-                }
-                seenIssues.add(signature);
-                stockTradeoff ||= stockIssue(err);
-                const rejected = proposed.proposal.design;
-                stage = 'repairing';
-                proposed = await inspector({
-                  ...context,
-                  stockTradeoff,
-                  resizeExample: stockTradeoff ? fittingAlternative(rejected, state.settings) : null,
-                  threadId: proposed.threadId,
-                  image: null,
-                  request:
-                    context.request +
-                    '\nThe deterministic desk rejected the last draft: ' +
-                    t('en', err.code, err.args) +
-                    '. Repair this specific issue on the same thread. Preserve the requested physical features, measured stock, and all independent parts. Prior draft: ' +
-                    JSON.stringify(rejected),
-                });
-              }
-            }
             const checkReply = (p) => {
+              if (!p?.design) fail('badDesign');
               if (p.title !== undefined && !validTitle(p.title)) fail('badDesign');
               for (const k of ['features', 'assumptions', 'verdict'])
                 if (
@@ -503,18 +518,93 @@ export async function makeServer({
               )
                 fail('badDesign');
             };
-            let p = proposed.proposal;
+            const validatedReading = (draft) => {
+              checkReply(draft);
+              if (!validTitle(draft.title)) fail('badDesign');
+              return { draft, evaluation: validatePhysical(draft.design) };
+            };
+            const repair = (draft, error, tradeoff) =>
+              inspector({
+                ...context,
+                repairing: true,
+                stockTradeoff: tradeoff,
+                resizeExample: tradeoff ? fittingAlternative(draft.design, state.settings) : null,
+                threadId: proposed.threadId,
+                image: null,
+                request:
+                  context.request +
+                  '\nRepair the enclosed design. The measured problem is ' +
+                  t('en', error.code, error.args) +
+                  '. Keep this architectural idea, the requested physical features, measured stock, and all independent parts. Rejected design: ' +
+                  JSON.stringify(draft.design),
+              });
+            let alternative = null,
+              rejectedReading = null;
+            if (proposed.alternative && (fresh || surprise || proposed.proposal.intent === 'explore')) {
+              try {
+                alternative = validatedReading(proposed.alternative);
+              } catch (err) {
+                if (!(err instanceof Issue)) throw err;
+                rejectedReading = { draft: proposed.alternative, err };
+              }
+            }
+            let study = null,
+              evaluation;
+            const seenIssues = new Set();
+            for (let attempt = 0; ; attempt++) {
+              try {
+                checkReply(proposed.proposal);
+                evaluation = validatePhysical(proposed.proposal.design);
+                break;
+              } catch (err) {
+                if (!(err instanceof Issue)) throw err;
+                if (alternative) {
+                  rejectedReading = { draft: proposed.proposal, err };
+                  proposed = { ...proposed, proposal: alternative.draft };
+                  evaluation = alternative.evaluation;
+                  alternative = null;
+                  break;
+                }
+                if (err.code === 'resizeError' || (err.code === 'badDesign' && !proposed.proposal?.design))
+                  throw err;
+                const signature = JSON.stringify([err.code, err.args]);
+                if (attempt >= 2 || seenIssues.has(signature)) {
+                  if (err.code === 'ideaError') throw err;
+                  const draft = preview(proposed.proposal.design, state.settings);
+                  if (!draft.issue) throw err;
+                  study = draft.issue;
+                  break;
+                }
+                seenIssues.add(signature);
+                stockTradeoff ||= stockIssue(err);
+                stage = 'repairing';
+                proposed = await repair(proposed.proposal, err, stockTradeoff);
+              }
+            }
+            // Once one model fits, allow its sibling one targeted correction.
+            // A second reading cannot grant itself new size or cut permissions.
+            if (!study && rejectedReading && rejectedReading.err.code !== 'resizeError') {
+              stage = 'repairing';
+              try {
+                const corrected = await repair(rejectedReading.draft, rejectedReading.err, stockTradeoff);
+                alternative = validatedReading(corrected.proposal);
+              } catch (err) {
+                console.warn('Using one validated reading:', err.code || err.name);
+              }
+            }
+            let p = proposed.proposal,
+              other = null;
             checkReply(p);
-            const changesStructure = (d) =>
-              JSON.stringify(profileOf(c.design)) !== JSON.stringify(profileOf(d)) ||
-              structureKey(c.design) !== structureKey(d) ||
-              dimensions.some((k) => d[k] !== c.design[k]);
             // Re-read the same drawing against an actual valid assembly. Keep a
             // buildable draft in hand throughout this optional editorial turn.
-            if (!study && (fresh || surprise || p.intent === 'explore' || changesStructure(p.design))) {
+            if (
+              !study &&
+              (fresh || surprise || p.intent === 'explore' || differentBuildings(c.design, p.design))
+            ) {
               stage = 'reviewing';
-              p = await reviewDesign({
+              const reviewed = await reviewDesign({
                 draft: p,
+                alternative,
                 evaluation,
                 inspector,
                 context: { ...context, image, threadId: proposed.threadId, stockTradeoff },
@@ -524,22 +614,20 @@ export async function makeServer({
                   if (!validTitle(refinement.title)) fail('badDesign');
                 },
               });
+              p = reviewed.chosen;
+              other = reviewed.other;
             }
             const rec = {
-              title: p.title,
-              nextIdeas: p.nextIdeas ?? [],
+              ...designFields(p),
+              other: other && differentBuildings(other.design, p.design) ? designFields(other) : null,
               study,
               house,
               image: fresh || c.image,
               threadId: proposed.threadId,
-              design: p.design,
-              features: p.features,
-              assumptions: p.assumptions,
-              verdict: designVerdict(p.verdict, p.aside),
               event: 'codex',
               request: surprise ? bi('surprise') : b.request?.trim() || null,
             };
-            const changedProfile = changesStructure(p.design);
+            const changedProfile = differentBuildings(c.design, p.design);
             if (
               study ||
               surprise ||

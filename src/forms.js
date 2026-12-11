@@ -4,7 +4,7 @@ import { fail } from './issue.js';
 // Its x and z are millimetres from the middle of that support in the building axes.
 // Width and clear depth are cutting datums. End walls cap the sidewalls.
 // Thickness moves the assembly in space without changing any flat pattern.
-export const formSides = ['closed', 'openFront', 'openBack', 'openLeft', 'openRight'];
+export const formSides = ['closed', 'openFront', 'openBack', 'openLeft', 'openRight', 'passage'];
 export const formDetails = ['bricks', 'vents', 'diamond'];
 function validName(name) {
   return (
@@ -43,6 +43,29 @@ const rectangle = (w, h) => [
   [w, h],
   [0, h],
 ];
+// Two broad piers and a continuous band of biscuit over a faceted arch.
+// The same opening in both ends leaves a route all the way through the room.
+function passageEnd(width, height) {
+  const pier = width * 0.24,
+    crown = height * 0.42;
+  return {
+    pier,
+    crown,
+    outline: [
+      [0, 0],
+      [width, 0],
+      [width, height],
+      [width - pier, height],
+      [width - pier, height * 0.7],
+      [width * 0.64, height * 0.5],
+      [width * 0.5, crown],
+      [width * 0.36, height * 0.5],
+      [pier, height * 0.7],
+      [pier, height],
+      [0, height],
+    ],
+  };
+}
 const cfg = (d) => d.forms ?? [];
 function validateProfiles(d) {
   const profiles = d.silhouettes ?? [],
@@ -148,6 +171,7 @@ export function addForms(d, base) {
     const seat = supportFor(f, parts),
       cx = seat.x + f.x,
       cz = seat.z + f.z;
+    if (f.walls === 'passage' && seat.slope !== 0) fail('passageLevel', { id: f.id });
     const floor = seat.y + seat.slope * f.x,
       top = floor + f.height;
     const half = f.width / 2,
@@ -182,12 +206,13 @@ export function addForms(d, base) {
       const hLeft = top - at(-dir * half),
         hRight = top - at(dir * half),
         h = Math.max(hLeft, hRight);
+      const arch = f.walls === 'passage' ? passageEnd(f.width, h) : null;
       panel(
         suffix,
         'end',
         f.width,
         h,
-        [
+        arch?.outline ?? [
           [0, 0],
           [f.width, 0],
           [f.width, hRight],
@@ -198,8 +223,9 @@ export function addForms(d, base) {
         [0, -1, 0],
         [0, 0, dir],
         0,
-        marks(f.width, Math.min(hLeft, hRight), f.detail),
+        marks(f.width, arch?.crown ?? Math.min(hLeft, hRight), f.detail),
       );
+      if (arch) parts.at(-1).passage = { pier: arch.pier, crown: arch.crown };
     }
     for (const [suffix, dir, open] of [
       ['L', -1, 'openLeft'],
@@ -430,6 +456,16 @@ export function checkForms(d, s, parts, classic, world) {
       const inset = seat.slope === 0 ? 0 : Math.min(f.width * 0.31, 16);
       const inner = seat.slope === 0 ? f.width - 2 * hi : f.width - inset - hi;
       const minWeb = Math.max(s.foodWeb, s.minWeb / s.scale);
+      for (const end of vertical.filter((p) => p.passage)) {
+        const { pier, crown } = end.passage;
+        // The piers must carry each full sidewall plus a clear web inboard.
+        if (pier - hi < minWeb || crown < minWeb || f.width - 2 * pier < minWeb)
+          fail('passageWeb', {
+            id: f.id,
+            width: Math.ceil((hi + minWeb) / 0.24),
+            height: Math.ceil(minWeb / 0.42),
+          });
+      }
       if (
         (inset && inset + 1e-7 < hi) ||
         inner < minWeb ||

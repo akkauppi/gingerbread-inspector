@@ -45,32 +45,53 @@ export async function renderReview(design, ev, settings) {
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
-// A first draft has already passed fabrication and consent checks. The review
-// can replace it only with a complete proposal that passes the same checks.
-export async function reviewDesign({ context, draft, evaluation, inspector, validate }) {
-  const proof = path.join(context.dir, 'review-' + randomUUID() + '.png');
+function briefForReview(draft, evaluation) {
+  return {
+    draft,
+    outside: evaluation.structure.outside,
+    parts: evaluation.parts.map(({ id, w, h }) => ({ id, w, h })),
+    stockUse: {
+      food: evaluation.food.map((board) => board.items.map((i) => i.id)),
+      laser: evaluation.laser.map((board) => board.items.map((i) => i.id)),
+    },
+  };
+}
+// Both readings passed the same fabrication and consent checks. If a final
+// refinement fails, keep the selected reading available to the family.
+export async function reviewDesign({ context, draft, evaluation, alternative, inspector, validate }) {
+  const proofs = [];
+  let chosen = draft;
+  let other = alternative?.draft;
+  async function draw(model, ev) {
+    const file = path.join(context.dir, 'review-' + randomUUID() + '.png');
+    proofs.push(file);
+    await writeFile(file, await renderReview(model.design, ev, context.settings), { mode: 0o600 });
+    return file;
+  }
   try {
-    await writeFile(proof, await renderReview(draft.design, evaluation, context.settings), { mode: 0o600 });
-    const { refinement } = await inspector({
+    const image = await draw(draft, evaluation);
+    const alternativeImage = alternative ? await draw(alternative.draft, alternative.evaluation) : null;
+    const result = await inspector({
       ...context,
       review: {
-        image: proof,
-        draft,
-        parts: evaluation.parts.map(({ id, w, h }) => ({ id, w, h })),
-        stockUse: {
-          food: evaluation.food.map((board) => board.items.map((i) => i.id)),
-          laser: evaluation.laser.map((board) => board.items.map((i) => i.id)),
-        },
+        ...briefForReview(draft, evaluation),
+        image,
+        alternativeImage,
+        alternative: alternative ? briefForReview(alternative.draft, alternative.evaluation) : null,
       },
     });
-    if (refinement) {
-      validate(refinement);
-      return refinement;
+    if (alternative && result.selection === 'alternative') {
+      chosen = alternative.draft;
+      other = draft;
+    }
+    if (result.refinement) {
+      validate(result.refinement);
+      chosen = result.refinement;
     }
   } catch (err) {
-    console.warn('Using first validated design after review:', err.code || err.name);
+    console.warn('Using validated design after review:', err.code || err.name);
   } finally {
-    await rm(proof, { force: true });
+    await Promise.all(proofs.map((file) => rm(file, { force: true })));
   }
-  return draft;
+  return { chosen, other };
 }

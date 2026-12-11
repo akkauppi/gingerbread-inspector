@@ -55,3 +55,10 @@ The current rehearsal uses six 200 × 150 mm food boards and three independently
 2. Fit the proposed parts on the measured boards. Render the first buildable draft from opposite corners and give Crumb the original sketch, both views and the actual piece assignments on the same thread. She gets one chance to refine it. Run the same fit and permission checks again before presenting the result.
 3. Derive the next two editable conversation starters from this particular house. A mark can belong to a single piece and follow it into assembly and export.
 4. Rehearse a listening robot, a roof engraving and a sheltered arrival in the ordinary chat. Exercise an invalid refinement and a service outage. Inspect the exported files and update the pictured walkthrough with the actual design.
+
+## Two buildings from one brief
+
+1. On ordinary open-ended turns, draw two complete interpretations. Make at least one reconsider the main inhabited volume. Keep narrowly requested edits local.
+2. Check both readings independently against the family's stock and permissions. Once one fits, allow its sibling a targeted fit repair. Review the viable assemblies from opposite viewpoints. Keep both when they fit so the children can reopen either model without another account-backed turn.
+3. Add a passage built from matched arched end panels and butt-jointed sidewalls. Preserve the edge-open arch in the nested outlines, elevations, section and hand-cut templates. Check the piers and crown against the measured thicknesses and configured web widths.
+4. Rehearse the ordinary star-catching brief, an invalid second reading, the family choosing the other building, Undo, and permit generation from the selected geometry.

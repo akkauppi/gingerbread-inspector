@@ -357,7 +357,7 @@ export function panels(d) {
     if (d.opening && !all.some((p) => p.id === first.id + '-B')) fail('formWindow');
     for (const p of all.filter((p) => p.frame.id === first.id)) {
       const role = roleIds[p.id.split('-')[1]],
-        height = Math.min(p.outline[2][1], p.outline[3][1]);
+        height = p.passage?.crown ?? Math.min(p.outline[2][1], p.outline[3][1]);
       p.lines = carving({ ...p, id: role, h: height }, { ...d, wall: height, rise: 0, width: p.w });
       if (role === 'G2' && d.opening) {
         const size = Math.min(p.w * 0.23, height * 0.4);

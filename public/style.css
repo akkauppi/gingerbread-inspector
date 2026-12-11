@@ -978,3 +978,10 @@ footer {
   cursor: pointer;
   font-size: 0.73rem;
 }
+
+.otherDesign {
+  padding: 8px 18px 0;
+}
+.otherDesign button {
+  text-align: start;
+}
