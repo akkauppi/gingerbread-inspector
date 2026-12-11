@@ -15,35 +15,35 @@ npm ci
 npm start
 ```
 
-Open **[http://127.0.0.1:4377](http://127.0.0.1:4377)**. For the live inspector, sign in with `npx codex login` on this machine. Only the server invokes the [official Codex TypeScript SDK](https://developers.openai.com/codex/sdk/). A submitted sketch and the design request go to the Codex service. The UI starts in Finnish and remembers FI / EN locally.
+Open **[http://127.0.0.1:4377](http://127.0.0.1:4377)**. For the live inspector, sign in with `npx codex login` on this machine. Only the server invokes the [official Codex TypeScript SDK](https://developers.openai.com/codex/sdk/). A submitted sketch and its written brief go to the Codex service together. On a new sketch or an architectural change, Crumb gets a second look at the drawing beside two rendered views of her buildable draft. She can keep it or make one refinement. That extra SDK turn takes time. A precise engraving edit usually needs just one turn. The UI starts in Finnish and remembers FI / EN locally.
 
-**Suomeksi.** Aja `npm ci` ja `npm start`. Avaa yllä oleva osoite, valitse luonnos ja paina **Lähetä luonnos**. Kirjoita muutostoive tai valitse kattokuvio. **Yllätä minut** pyytää tarkastajalta uuden rakennusidean, jota voi verrata nykyiseen taloon. Ilman Codexia voit avata sivun alareunasta **Haievämökin ja suihkulähteen** tai **Tähtitutkan**, aloittaa esimerkkitalosta tai valita oman kuvan, avata **Muokkaa käsin** ja hyväksyä oman tulkintasi. Aikuinen täyttää kohdan **Levyt ja mitat**. **Myönnä paistolupa** lataa ZIP-paketin ja tallentaa sen myös kansioon `output/`.
+**Suomeksi.** Aja `npm ci` ja `npm start`. Avaa yllä oleva osoite, valitse luonnos, kirjoita halutessasi toive ja paina **Lähetä luonnos**. Muru vertaa koottua mallia piirrokseen. Jatka omin sanoin tai muokkaa Murun ehdottamaa toivetta. **Pyydä muutos** tuo uuden rakennusidean vanhan rinnalle. Ilman Codexia voit avata sivun alareunasta **Haievämökin ja suihkulähteen** tai **Tähtitutkan**, aloittaa esimerkkitalosta tai valita oman kuvan, avata **Muokkaa käsin** ja hyväksyä oman tulkintasi. Aikuinen täyttää kohdan **Levyt ja mitat**. **Myönnä paistolupa** lataa ZIP-paketin ja tallentaa sen myös kansioon `output/`.
 
 ## Workshop in pictures
 
-**1. Submit the sketch.** Inspector Crumb picks out the robot eyes, shingle rows and side windows. The minutes record what came from the drawing and what the inspector assumed about the back.
+**1. Submit the sketch.** We uploaded the robot bakery and told Crumb it listens to stars. She picked up a wonky star in the drawing and cut the robot a rooftop ear. On her second look she moved the ear toward the robot’s face and engraved a whisper on it. The ear and its brace bring the house to eight pieces on six dough boards and two mock-up boards. We also sent the drawing with the text box empty. That time, Crumb picked out the two uneven stars and stood them in the yard, each on its own brace.
 
-![Finnish permit desk showing the uploaded synthetic bakery drawing, the inspector’s reply and the assembled six-panel house](docs/screenshots/01-lupatiski.png)
+![Finnish permit desk showing the uploaded synthetic bakery drawing, the inspector’s reply and the assembled robot house with a listening ear on its roof](docs/screenshots/01-lupatiski.png)
 
 **2. Ask for a revision.** During the rehearsal we switched to English and asked for snowflakes on the roof. The same house stayed on the counter. Explode it to see where the roof rests, or drag to look under the eaves. Undo reopens the previous revision.
 
-![English workshop after the snowflake request, with the six panels separated and the engraving attached to their outward faces](docs/screenshots/02-exploded.png)
+![English workshop after the snowflake request, with the robot house, roof ear and brace separated and the engraving attached to their outward faces](docs/screenshots/02-exploded.png)
 
 **Ask for shark fins and a fountain.** We asked Codex for two fins, each cut separately. It drew a swept-back pair with different outlines. Each gets its own downhill prop. In the yard, two water jets rise out of the basin’s back wall. Crumb has excused the plumber. The six cottage pieces, four fin pieces and three fountain walls fit on **six 200 × 150 mm dough boards and two 200 × 150 mm mock-up boards** at the example measurements. Open **Shark-fin cottage and fountain** at the foot of the desk to orbit this live design, inspect the cut paths or edit either fin without signing in.
 
 ![The shark-fin cottage at the Finnish counter, with two upright roof fins and the three-wall fountain beside it](docs/screenshots/06-haievamokki.png)
 
-**Give Crumb the pencil.** In the pictured live experiment she built a snowball depot with an open front for rolling in sugar snowballs. *Surprise me* invites another architectural proposal. Compare it with the current house, request another change, or accept it. Stable IDs link each proposed piece to its pattern, support, assembly diagram and nested outline. The older **Star Radar** experiment is also available offline.
+**Give a visitor somewhere to land.** In ordinary chat we asked for a separate, sheltered landing place beside the robot. Crumb kept its listening ear and built an open-sided shelter. She put the sketch’s crooked star on the flat lid so an approaching visitor could spot it. The four new pieces fit into the same six dough boards and two mock-up boards. Compare the houses on the counter, orbit either, then choose which to bake.
 
-![A Finnish design pitch with a side-by-side comparison and the proposed model on the drawing board](docs/screenshots/05-surprise.png)
+![The Finnish comparison view showing the robot cottage and its proposed four-piece landing shelter](docs/screenshots/05-landing-shelter.png)
 
 **3. Count the boards.** The demo supplies six 200 × 150 mm dough boards and three mock-up boards of the same size, each with a 5 mm margin. Dough and mock-up layouts run independently. Every piece must fit on one board. Add another size row if the stack contains different rectangles. The longest roof blank is 190 mm. It just fits a 200 mm board with 5 mm of margin on each side. At 7 mm it needs 204 mm, however many boards are on the table. Inspect either layer, open *Sheets and dimensions* and enter the measured stock, real layer colours and proven detail limits. The little grey part IDs belong to the reference view.
 
 ![Mock-up sheet preview in millimetres with its board number, dimensions, and separate cut and engraving controls](docs/screenshots/03-laser-sheets.png)
 
-**4. Stamp the paperwork.** Approve the model with *Issue baking permit*. The ZIP includes the architectural sheet shown below, full-size A4 food templates with a 50 mm scale check, a numbered dough-board map for arranging the pieces, an optional icing guide, assembly and parts references, a JSON design snapshot, and a two-colour SVG for each occupied mock-up sheet.
+**4. Stamp the paperwork.** Approve the model with *Issue baking permit*. The sheet below comes from the approved twelve-piece cottage and landing shelter. Its ZIP includes full-size A4 food templates with a 50 mm scale check, a numbered dough-board map for arranging the pieces, an optional icing guide, assembly and parts references, a JSON design snapshot, and a two-colour SVG for each occupied mock-up sheet.
 
-![Rendered A3 permit drawing with floor plan, section A–A, four elevations, dimensions, graphic scale and architectural title block](docs/screenshots/04-drawings.png)
+![A3 permit drawing of the cottage and landing shelter, including a plan, section, four elevations and Finnish architectural title block](docs/screenshots/04-drawings.png)
 
 The workshop screenshots use the synthetic sketch and example measurements. The shark and fountain geometry comes from an account-backed Codex turn. The two archived examples have edited bilingual dialogue. The architectural image is a rendered permit PDF.
 

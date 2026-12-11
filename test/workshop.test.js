@@ -212,6 +212,56 @@ test('sketch-specific linework belongs to the outward face and passes the same d
   invalid.sketchMarks[0].points[0] = { x: 0.02, y: 0.02 };
   issue(() => evaluate(invalid, s), 'clearance');
 });
+test('one bespoke engraving stays on its named piece through assembly and both fabrication modes', () => {
+  const mark = {
+    target: 'S1',
+    points: [
+      { x: 0.08, y: 0.08 },
+      { x: 0.16, y: 0.08 },
+      { x: 0.16, y: 0.16 },
+    ],
+  };
+  const custom = { ...d, sketchMarks: [mark] };
+  const originals = panels(d);
+  for (const mode of ['line', 'fill']) {
+    const cfg = { ...s, mode, laser: { ...s.laser, width: 67, height: 112, count: 12 } };
+    const piece = panels(custom).find((p) => p.id === 'S1');
+    const base = originals.find((p) => p.id === 'S1');
+    const stroke = piece.lines.at(-1);
+    assert.deepEqual(piece.lines.slice(0, -1), base.lines);
+    assert.deepEqual(
+      panels(custom).filter((p) => p.id !== 'S1'),
+      originals.filter((p) => p.id !== 'S1'),
+    );
+    // Choose a narrow board for this panel so it can only nest rotated.
+    const [board] = nest([piece], cfg, 'laser');
+    assert.ok(board.items[0].rot);
+    const xml = fabrication(board, [piece], cfg);
+    const expected = placePoints(mode === 'line' ? stroke : ribbon(stroke), piece, board.items[0], cfg.scale);
+    assert.deepEqual(coords(paths(group(xml, 'ENGRAVE')).at(-1)).map(pointKey), expected.map(pointKey));
+    evaluate(custom, { ...s, mode });
+  }
+  issue(() => panels({ ...d, sketchMarks: [{ ...mark, target: 'F9-B' }] }), 'missingMarkOwner');
+  issue(
+    () =>
+      evaluate(
+        {
+          ...d,
+          sketchMarks: [
+            {
+              target: 'S1',
+              points: [
+                { x: 0.001, y: 0.2 },
+                { x: 0.001, y: 0.3 },
+              ],
+            },
+          ],
+        },
+        s,
+      ),
+    'clearance',
+  );
+});
 test('1:1 paper geometry, A4 tiling, 50 mm scale check, A3 title block and assembly IDs', () => {
   for (const lang of ['fi', 'en']) {
     const files = unzipSync(packet({ design: d, settings: ready, revision: 7, lang, date: '2026-12-11' }));

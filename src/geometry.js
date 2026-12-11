@@ -108,7 +108,9 @@ export function validateDesign(d) {
   for (const mark of marks) {
     if (
       !mark ||
-      !Object.hasOwn(motifs, mark.target) ||
+      typeof mark.target !== 'string' ||
+      (!Object.hasOwn(motifs, mark.target) &&
+        !/^(?:G[12]|S[12]|R[1-4]|F[1-9]\d?-[FBLRC]|P[1-9]\d?-[AB])$/.test(mark.target)) ||
       !Array.isArray(mark.points) ||
       mark.points.length < 2 ||
       mark.points.length > 24
@@ -363,7 +365,15 @@ export function panels(d) {
       }
     }
   }
-  return addSilhouettes(d, all);
+  const finished = addSilhouettes(d, all);
+  for (const mark of d.sketchMarks ?? []) {
+    if (Object.hasOwn(motifs, mark.target)) continue;
+    const owner = finished.find((p) => p.id === mark.target);
+    if (!owner) fail('missingMarkOwner', { id: mark.target });
+    // Per-piece strokes are additive. Existing face motifs stay on their panels.
+    owner.lines.push(mark.points.map(({ x, y }) => [owner.w * x, owner.h * y]));
+  }
+  return finished;
 }
 // Offset both sides of each open stroke. The intersection of consecutive offsets
 // gives a continuous, closed engraving ribbon with square ends in Fill mode.

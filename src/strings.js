@@ -172,6 +172,10 @@ const entries = {
   checkedBy: ['Tarkastanut', 'Checked by'],
   workgroup: ['Piparipaja', 'Biscuit workshop'],
   sketchMotif: ['Luonnoksen oma kuvio', 'Sketch linework'],
+  missingMarkOwner: [
+    'Kaiverruksen palaa {id} ei löydy tästä mallista. Valitse olemassa oleva pala.',
+    'Engraving refers to missing piece {id}. Choose a piece in this design.',
+  ],
   missingSketchMark: [
     'Tälle pinnalle ei ole vielä luonnoksen omaa kuviota. Valitse koriste tai pyydä kaiverrus chatissa.',
     'This face has no sketch linework yet. Pick a motif or request an engraving in chat.',
@@ -203,7 +207,10 @@ const entries = {
   choose: ['Vaihda kuva', 'Choose image'],
   submit: ['Lähetä luonnos', 'Submit sketch'],
   imageHint: ['PNG, JPEG tai WebP · enintään 5 Mt', 'PNG, JPEG or WebP · up to 5 MB'],
-  codexNote: ['Codexille lähetetään luonnos ja muutospyyntö.', 'Your sketch and request are sent to Codex.'],
+  codexNote: [
+    'Codex saa luonnoksen, toiveesi ja mallinäkymät.',
+    'Codex sees your sketch, request and model views.',
+  ],
   inspector: ['Murun piirustuspöytä', 'At Crumb’s drawing board'],
   inspectorName: ['Muru', 'Crumb'],
   you: ['Suunnittelija', 'Designer'],
@@ -230,6 +237,7 @@ const entries = {
   outside: ['Ulkomitat katto mukaan lukien', 'Outside including roof'],
   flatDims: ['Leveys × korkeus tasossa', 'Flat width × height'],
   request: ['Pyydä muutos', 'Request changes'],
+  sketchBrief: ['Mitä Murun pitää tietää tästä luonnoksesta?', 'What should Crumb know about this sketch?'],
   placeholder: ['Millaisen muutoksen haluaisit?', 'What would you like to change?'],
   undo: ['Kumoa', 'Undo'],
   manual: ['Muokkaa käsin', 'Edit by hand'],
@@ -249,8 +257,16 @@ const entries = {
   measured: ['Mitat vahvistettu', 'Measurements confirmed'],
   settingsSaved: ['Mitat tallennettu.', 'Measurements saved.'],
   initial: [
-    'Katso noita silmiä. Talo taisi huomata meidät ensin. Mitä sille piirretään kattoon?',
-    'Those eyes! I think the house spotted us first. What shall we draw on its roof?',
+    'Katso noita silmiä. Talo taisi huomata meidät ensin. Mikä mahtaa pitää sen hereillä öisin?',
+    'Those eyes! I think the house spotted us first. What do you think keeps it up at night?',
+  ],
+  listeningBrief: [
+    'Robottimökkini kuuntelee tähtiä. Miten sen näkisi talosta?',
+    'My robot cottage listens to stars. How could you tell by looking at it?',
+  ],
+  arrivalBrief: [
+    'Kuka asuu robotin naapurissa? Rakenna sille paikka pihaan.',
+    'Who lives next door to the robot? Build them a place in the yard.',
   ],
   exampleFeatures: [
     'Robottikasvot, paanukatto ja ruutuikkunat.',
@@ -286,6 +302,12 @@ const entries = {
   ],
   undoDone: ['Edellinen versio palautettu.', 'Previous revision restored.'],
   interpret: ['Tulkitse luonnos', 'Interpret the sketch'],
+  drawing: ['Muru piirtää taloa…', 'Crumb is drawing the house…'],
+  repairing: ['Muru sovittaa paloja uudelleen…', 'Crumb is adjusting the pieces to fit…'],
+  reviewing: [
+    'Muru vertaa koottua taloa luonnokseesi…',
+    'Crumb is comparing the assembled house with your sketch…',
+  ],
   working: ['Tarkastaja tutkii piirustusta…', 'Inspector checking the drawing…'],
   packing: ['Lupaa leimataan…', 'Stamping the permit…'],
   imageReady: ['Kuva valmis lähetettäväksi.', 'Image ready to submit.'],

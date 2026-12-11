@@ -6,18 +6,45 @@ import path from 'node:path';
 import { unzipSync } from 'fflate';
 import { makeServer } from '../src/server.js';
 import { inspect } from '../src/inspector.js';
+import { panels } from '../src/geometry.js';
 const live = process.argv.includes('--live'),
   capture = process.argv.includes('--screenshots');
 if (capture && !live) throw Error('README captures use live inspector turns');
 const temp = await mkdtemp(path.join(tmpdir(), 'gingerbread-browser-'));
 const shots = path.resolve('docs/screenshots');
 if (capture) await mkdir(shots, { recursive: true });
-const calls = [];
+const calls = [],
+  reviews = [];
+const arrivalBrief =
+  'A little visitor has heard the robot. Build it a separate sheltered landing place beside the house. Keep the house and its listening equipment.';
 let failNext = false;
 let invalidSize = false,
   releaseTurn,
   turnStarted;
 async function inspector(ctx) {
+  if (ctx.review) {
+    assert.ok(ctx.threadId);
+    for (const file of [ctx.image, ctx.review.image])
+      assert.deepEqual((await readFile(file)).subarray(1, 4).toString(), 'PNG');
+    assert.ok(ctx.review.stockUse.food.length && ctx.review.stockUse.laser.length);
+    let result;
+    if (live) result = await inspect(ctx);
+    else {
+      const proposed = ctx.review.draft;
+      // The first reviewer adds a detail. The second tries a through-cut that
+      // the family has not approved. Only the first refinement should survive.
+      const refinement = ctx.fresh
+        ? {
+            ...proposed,
+            title: { fi: 'Tähtikorva', en: 'Star ear' },
+            design: { ...proposed.design, secret: 'comet' },
+          }
+        : { ...proposed, design: { ...proposed.design, opening: true } };
+      result = { refinement, threadId: ctx.threadId };
+    }
+    reviews.push({ request: ctx.request, refined: !!result.refinement });
+    return result;
+  }
   if (ctx.request.startsWith('Study fit')) {
     const candidate = {
       ...ctx.design,
@@ -62,9 +89,9 @@ async function inspector(ctx) {
     await new Promise((ok) => (releaseTurn = ok));
   }
   if (failNext) throw Error('Deliberate service outage');
-  calls.push({ threadId: ctx.threadId, language: ctx.language, image: !!ctx.image });
+  calls.push({ request: ctx.request, threadId: ctx.threadId, language: ctx.language, image: !!ctx.image });
   if (live) return inspect(ctx);
-  if (ctx.surprise)
+  if (ctx.request.startsWith(arrivalBrief) || ctx.surprise)
     return {
       threadId: 'fixture-thread',
       proposal: {
@@ -100,6 +127,8 @@ async function inspector(ctx) {
     threadId: 'fixture-thread',
     proposal: {
       design: { ...ctx.design, roof: ctx.threadId ? 'snow' : 'shingles' },
+      intent: 'focused',
+      nextIdeas: [{ fi: 'Piirrä tähtikartta robotin seinään.', en: 'Draw a star chart on the robot wall.' }],
       verdict: { fi: 'Robottisilmät hyväksytty.', en: 'Robot eyes approved.' },
       features: { fi: 'Robotti ja paanut.', en: 'Robot and shingles.' },
       assumptions: { fi: 'Symmetriset sivut.', en: 'Matching sides.' },
@@ -125,7 +154,7 @@ try {
   const post = async (id, route, status = 200) => {
     const wait = page.waitForResponse(
       (r) => r.url() === base + '/api/' + route && r.request().method() === 'POST',
-      { timeout: 150000 },
+      { timeout: live ? 900000 : 15000 },
     );
     const [resp] = await Promise.all([wait, click(id)]);
     const data = await resp.json();
@@ -147,7 +176,32 @@ try {
   assert.equal(await page.locator('html').getAttribute('lang'), 'fi');
   await q('upload').setInputFiles('examples/sketch.png');
   await page.waitForFunction(() => document.querySelector('#sketch-img').src.startsWith('data:'));
+  const starting = (await get()).design;
+  const brief =
+    'Robottimökkini kuuntelee tähtiä. Keksi näkyvä muoto sille, miten se kuuntelee. Pidä robottisilmät ja ruutuikkunat.';
+  await q('request').fill(brief);
   let state = await post('submit', 'turn');
+  assert.equal(calls[0].request, brief);
+  assert.equal(reviews[0].request, brief);
+  assert.equal(state.history.at(-1).request, brief);
+  assert.ok(state.nextIdeas.length >= 1);
+  if (live) {
+    const geometry = (d) => panels(d).map((p) => [p.id, p.outline, p.holes, p.lines, p.frame?.origin]);
+    assert.notDeepEqual(
+      geometry(starting),
+      geometry(state.design),
+      'The ordinary first turn should visibly build the star-listening request',
+    );
+    console.log(
+      'First interpretation:',
+      state.title.en,
+      state.history.at(-1).verdict.en,
+      state.evaluation.parts.length,
+      state.evaluation.food.length,
+      state.evaluation.laser.length,
+    );
+  }
+  if (!live) assert.equal(state.design.secret, 'comet');
   assert.equal(calls[0].image, true);
   assert.equal(calls[0].language, 'fi');
   await shot('01-lupatiski');
@@ -157,12 +211,16 @@ try {
   await q('submit').waitFor();
   assert.deepEqual((await get()).design, before);
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  await click('nextIdea-0');
+  assert.equal(await q('request').inputValue(), state.nextIdeas[0].en);
   await q('request').fill('Keep the robot eyes. Engrave snowflakes on the roof.');
   state = await post('revise', 'turn');
+  assert.equal(reviews.length, 1, 'A focused engraving edit should need one turn');
   assert.equal(state.design.roof, 'snow');
   assert.deepEqual({ ...state.design, roof: before.roof }, before);
-  assert.ok(calls[1].threadId);
-  assert.equal(calls[1].image, false);
+  const focusedTurn = calls.find((c) => c.request === 'Keep the robot eyes. Engrave snowflakes on the roof.');
+  assert.ok(focusedTurn.threadId);
+  assert.equal(focusedTurn.image, false);
   await click('exploded');
   await q('viewport').focus();
   await page.keyboard.press('ArrowLeft');
@@ -223,18 +281,20 @@ try {
   await click('dismiss');
   failNext = false;
   const approved = (await get()).design;
-  state = await post('surprise', 'surprise');
+  await q('request').fill(arrivalBrief);
+  state = await post('revise', 'turn');
   assert.deepEqual(state.design, approved);
   assert.ok(state.proposal.design.forms?.length || state.proposal.design.silhouettes?.length);
   assert.ok(state.proposal.evaluation.food.length <= state.settings.food.count);
+  if (!live) assert.equal(state.proposal.design.opening, approved.opening);
   await click('pick-current');
   await click('pick-proposal');
   await click('fi');
   assert.equal(await q('accept').textContent(), 'Valitse tämä talo');
-  await shot('05-surprise', '.modelCard');
+  await shot('05-landing-shelter', '.modelCard');
   const pitch = state.proposal;
   console.log(
-    'Creative inspection:',
+    'Ordinary architectural revision:',
     pitch.title.en,
     pitch.verdict.en,
     JSON.stringify(pitch.design.roofline),
@@ -343,10 +403,12 @@ try {
   const started = new Promise((ok) => (turnStarted = ok));
   const pending = api('turn', { request: 'Request during recovery.' });
   await started;
+  assert.equal((await (await fetch(base + '/api/progress')).json()).stage, 'drawing');
   assert.equal((await api('manual', { design: current.design })).code, 'busy');
   releaseTurn();
   assert.equal((await pending).code, 'codexError');
   assert.deepEqual((await get()).design, current.design);
+  assert.equal((await (await fetch(base + '/api/progress')).json()).stage, null);
   const reopened = await makeServer({
     data: path.join(temp, 'state'),
     output: path.join(temp, 'output'),
@@ -368,6 +430,7 @@ try {
         provider: live ? 'real Codex SDK' : 'structured fixture',
         renderer,
         turns: calls.length,
+        reviews,
         download: Object.keys(files),
         mobileWidth: 390,
         errors,

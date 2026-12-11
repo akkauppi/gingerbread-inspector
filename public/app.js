@@ -126,6 +126,18 @@ function silhouette(ev, d) {
     '</svg>'
   );
 }
+function visibleHouse() {
+  return state.proposal && showProposal ? state.proposal : state;
+}
+function chatChoices() {
+  if (selected) return '';
+  const hints = visibleHouse().nextIdeas ?? [];
+  if (!hints.length)
+    return btn('snow', 'addSnow', 'snow', 'chip') + btn('circuits', 'addCircuits', 'circuit', 'chip');
+  return hints
+    .map((hint, i) => '<button class="chip" id="nextIdea-' + i + '">' + h(bi(hint)) + '</button>')
+    .join('');
+}
 function pitchCard() {
   const p = state.proposal;
   if (!p) return '';
@@ -361,11 +373,11 @@ function render() {
   dispose = null;
   document.documentElement.lang = lang;
   document.title = tr('title');
-  const displayed = state.proposal && showProposal ? state.proposal : state;
+  const displayed = visibleHouse();
   const ev = displayed.evaluation,
     s = state.settings,
     flat = view === 'flat',
-    sketchSrc = selected || state.image;
+    sketchSrc = selected || displayed.image;
   const message = notice ? tr(notice.code, notice.args) : '';
   app.innerHTML = `
     <header class="mast"><div class="wrap mastinner"><div class="brand"><img src="/icon.svg" width="32" height="37" alt=""><span>${h(tr('office'))}</span></div><div class="lang" aria-label="Suomi / English"><button id="fi" lang="fi" aria-pressed="${lang === 'fi'}">FI</button><button id="en" lang="en" aria-pressed="${lang === 'en'}">EN</button></div></div></header>
@@ -375,8 +387,8 @@ function render() {
     <div class="actions">${btn('submit', 'submit', 'upload', 'primary')}${btn('choose', 'choose', '', 'minor')}<input hidden type="file" id="upload" accept="image/png,image/jpeg,image/webp"></div>
     <small class="hint">${h(tr('imageHint'))} · ${h(tr('codexNote'))}</small></div>
     <div class="chat"><div class="chatTitle">${ico('chat')}<h3>${h(tr('inspector'))}</h3></div><div class="log">${state.history.map((r) => `${r.request ? '<p class="userline"><b>' + h(tr('you')) + '</b> ' + h(bi(r.request)) + '</p>' : ''}<div class="minute"><span class="insignia">M</span><div><b>${h(tr('inspectorName'))}</b><p>${h(bi(r.verdict))}</p>${r.delta ? '<details class="changeRecord"><summary>' + h(tr('changeRecord')) + '</summary>' + delta(r.delta) + '</details>' : ''}</div></div>`).join('')}</div>
-    <div class="choices">${btn('snow', 'addSnow', 'snow', 'chip')}${btn('circuits', 'addCircuits', 'circuit', 'chip')}${btn('surprise', 'surprise', 'snow', 'chip surprise')}</div>
-    <label class="sr" for="request">${h(tr('requestLabel'))}</label><textarea rows="2" maxlength="1500" id="request" placeholder="${h(tr('placeholder'))}">${h(request)}</textarea>
+    <div class="choices">${chatChoices()}${btn('surprise', 'surprise', 'snow', 'chip surprise')}</div>
+    <label class="sr" for="request">${h(tr('requestLabel'))}</label><textarea rows="2" maxlength="1500" id="request" placeholder="${h(tr(selected || state.history.at(-1)?.event === 'initial' ? 'sketchBrief' : 'placeholder'))}">${h(request)}</textarea>
     <div class="actions">${btn('revise', 'request', 'chat', 'secondary')}${btn('undo', 'undo', 'undo', 'minor', state.canUndo ? '' : 'disabled')}</div>
     <details class="permissions"><summary>${h(tr('resize'))} / ${h(tr('opening'))}</summary>${check('allowResize', 'resize', allowResize)}${check('allowHole', 'allowHole', allowHole)}</details></div></article>
     <article class="card modelCard"><div class="cardHead"><h2>${h(tr('model'))}</h2><span class="folio">${h(tr('revision'))} ${mono(state.revision)}</span></div>
@@ -416,9 +428,26 @@ function message(code, bad = false, args = {}) {
 }
 async function action(route, payload, success) {
   if (working) return;
+  const inspectTurn = route === 'turn' || route === 'surprise';
+  if (inspectTurn && state.proposal) payload.fromCurrent = !showProposal;
   working = route === 'permit' ? 'packing' : 'working';
   notice = null;
   render();
+  let listening = true;
+  const reportProgress = async () => {
+    try {
+      const response = await fetch('/api/progress');
+      if (!response.ok) return;
+      const { stage } = await response.json();
+      if (listening && ['drawing', 'repairing', 'reviewing'].includes(stage) && working !== stage) {
+        working = stage;
+        el('notice').textContent = tr(stage);
+      }
+    } catch {
+      /* The turn itself owns connection errors. */
+    }
+  };
+  const timer = inspectTurn ? setInterval(reportProgress, 2000) : null;
   try {
     const response = await fetch('/api/' + route, {
       method: 'POST',
@@ -455,6 +484,8 @@ async function action(route, payload, success) {
   } catch {
     notice = { code: 'invalid', bad: true };
   } finally {
+    listening = false;
+    clearInterval(timer);
     working = '';
     render();
   }
@@ -530,27 +561,36 @@ function bind() {
     }
   };
   const clean = (fn) => () => (dirty ? message('dirty', true) : fn());
-  click(
-    'submit',
-    clean(() =>
-      action('turn', {
-        first: true,
-        image: selected || (state.image === '/example.png' ? null : undefined),
-        allowResize,
-        allowHole,
-      }),
-    ),
-  );
+  const submitSketch = () =>
+    action('turn', {
+      first: true,
+      image: selected || undefined,
+      request: request.trim(),
+      allowResize,
+      allowHole,
+    });
+  click('submit', clean(submitSketch));
   click(
     'revise',
     clean(() =>
       selected
-        ? message('pendingImage', true)
+        ? submitSketch()
         : request.trim()
           ? action('turn', { request, allowResize, allowHole })
           : message('empty', true),
     ),
   );
+  for (const [i, hint] of (visibleHouse().nextIdeas ?? []).entries())
+    click(
+      'nextIdea-' + i,
+      clean(() => {
+        if (selected) return message('pendingImage', true);
+        // The suggestion is editable before it becomes the child's request.
+        request = bi(hint);
+        el('request').value = request;
+        el('request').focus();
+      }),
+    );
   for (const k of ['snow', 'circuits'])
     click(
       k,

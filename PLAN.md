@@ -48,3 +48,10 @@ The family can spend parts where the idea needs them. Keep measured stock, margi
 4. Keep Crumb’s dialogue short enough to say out loud at a floury table. Give the drawing and stock counts their own space. Capture the working interface with synthetic material for the README.
 
 The current rehearsal uses six 200 × 150 mm food boards and three independently configured mock-up boards. With 5 mm demo margins the 190 mm roof blank fits exactly. The shark and fountain use all six food boards and two mock-up boards. Each finished ZIP includes a dough-board map. Reducing the supply to five food boards makes the original house fail. A tested proportional alternative preserves both fins and the fountain while changing the shell from 122 × 146 to 110 × 131 mm. An earlier separate SDK trial used a single 315 × 230 mm food board and explicitly negotiated a 79 × 95 mm shell.
+
+## An ordinary morning at the counter
+
+1. Submit the sketch together with whatever the child wrote about it. On a first interpretation or an open building request, give Crumb room to invent something the child can point to on the model. A precise edit keeps its narrow scope.
+2. Fit the proposed parts on the measured boards. Render the first buildable draft from opposite corners and give Crumb the original sketch, both views and the actual piece assignments on the same thread. She gets one chance to refine it. Run the same fit and permission checks again before presenting the result.
+3. Derive the next two editable conversation starters from this particular house. A mark can belong to a single piece and follow it into assembly and export.
+4. Rehearse a listening robot, a roof engraving and a sheltered arrival in the ordinary chat. Exercise an invalid refinement and a service outage. Inspect the exported files and update the pictured walkthrough with the actual design.
