@@ -959,3 +959,22 @@ footer {
     gap: 4px;
   }
 }
+.fitIssue {
+  margin: 0 1rem 0.75rem;
+  padding: 0.7rem;
+  border-left: 3px solid #922d23;
+  background: #f9e9d8;
+}
+footer {
+  padding-bottom: 5rem;
+}
+.log {
+  max-height: 205px;
+}
+.changeRecord {
+  margin-top: 0.4rem;
+}
+.changeRecord summary {
+  cursor: pointer;
+  font-size: 0.73rem;
+}

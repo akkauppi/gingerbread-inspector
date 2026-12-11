@@ -1,5 +1,116 @@
 // Stable keys are used in settings, revision history, error responses and PDFs.
 const entries = {
+  profileSpec: [
+    'Piirrä harjanne vasemmalta oikealle ja jätä sille leveä jalka.',
+    'Draw the crest left to right with a broad foot.',
+  ],
+  profileWeb: [
+    'Profiilin {id} jalka tai evien väli on liian hento. Levennä tyveä tai nosta laaksoa.',
+    'The foot or valley of {id} is too slender. Broaden its root or raise its valley.',
+  ],
+  crestEdge: [
+    'Harjanne {id} tarvitsee vapaan yläreunan seinällä {on}.',
+    'Crest {id} needs a free length of rim on wall {on}.',
+  ],
+  cutProfile: ['Pystyprofiili', 'Upright profile'],
+  buttress: ['Vastatuki', 'Buttress'],
+  integralRim: ['Sama pala kuin tukiseinä', 'Integral with its supporting wall'],
+  profilePair: [
+    'A = profiili, B = vastatuki. Sovita yhteen ennen pikeerausta.',
+    'A = profile, B = buttress. Dry-fit together before icing.',
+  ],
+  baseIce: [
+    'Pikeeraa ja tue seinät. Kun saumat pitävät, laske katot ja kannet seinien varaan.',
+    'Ice and brace the walls. Once the joints hold, rest roofs and lids on the walls.',
+  ],
+  boardMap: ['Taikinalevykartta', 'Dough board map'],
+  boardMapNote: [
+    'Asettele kaavat kuvan mukaan. Leikkaa erillisten 1:1-kaavojen avulla.',
+    'Arrange the templates as shown. Use the separate actual-size patterns for cutting.',
+  ],
+  demoStack: [
+    'Kokeile {count} kpl 200 × 150 mm, reunavara {margin} mm',
+    'Try {count} boards of 200 × 150 mm, with {margin} mm margins',
+  ],
+  fixedStock: ['Lukitse nämä mitat ja sovita suunnitelmaa', 'Keep these measurements and revise the design'],
+  noLayout: ['Sovitusta ei löytynyt näille levyille.', 'No layout found on this stock.'],
+  study: ['Arkistoitu idealuonnos', 'Filed concept study'],
+  studyOnly: [
+    'Idea on tallessa. Pyydä muutosta keskustelussa tai palaa nykyiseen taloon ennen paistolupaa.',
+    'Study saved. Revise it in chat or return to the current house before issuing a permit.',
+  ],
+  designReady: ['Ehdotus on piirustuspöydällä.', 'The proposal is on the drawing board.'],
+  sharkArchive: ['Avaa haievämökki ja suihkulähde', 'Open shark-fin cottage and fountain'],
+  editAddition: ['Lisäosien mitat', 'Additional structure dimensions'],
+  positionX: ['Siirto sivulle', 'Offset across'],
+  positionZ: ['Siirto eteen', 'Offset forward'],
+  partWidth: ['Osan leveys', 'Part width'],
+  partDepth: ['Osan syvyys', 'Part depth'],
+  partHeight: ['Osan korkeus', 'Part height'],
+  stockPolicy: [
+    'Levymäärä on sitova. Tonttu sovittaa ehdotuksen käytettävissä oleville levyille.',
+    'Stock counts are binding. The inspector works within the available sheets.',
+  ],
+  changeRecord: ['Mitat ja levymäärät', 'Dimensions and sheet counts'],
+  formSpec: [
+    'Tarkista rakennusosien tunnukset, mitat ja tukipinnat.',
+    'Check the structure IDs, dimensions and supports.',
+  ],
+  formSupport: [
+    'Osa {id} tarvitsee alustan. Valitse maa, katon lape tai aiemman osan kansi.',
+    'Structure {id} needs a support. Choose the ground, a roof facet or an earlier lid.',
+  ],
+  formLow: [
+    'Osan {id} yläreuna jää kaltevan tukipinnan alle. Korota osaa tai kavenna sitä.',
+    'The top of {id} meets its sloping support. Raise the rim or narrow this structure.',
+  ],
+  formNarrow: [
+    'Osan {id} seinät tai sisäväli ovat liian kapeat. Levennä rakennusosaa.',
+    'The walls or clear opening of {id} are too narrow. Widen that structure.',
+  ],
+  formEdge: [
+    'Osa {id} ylittää alustan {on}. Keskitä osa tai pienennä vain lisäosan jalanjälkeä.',
+    'Structure {id} overhangs its support {on}. Centre it or reduce the added footprint.',
+  ],
+  formClash: [
+    'Osat {id} ja {other} osuvat yhteen. Siirrä uutta rakennusosaa tai vaihda alustaa.',
+    'Structures {id} and {other} collide. Move the new structure or choose another support.',
+  ],
+  formLip: ['Osan {id} kansi tarvitsee lisää päätyvaraa.', 'The lid of {id} needs more end overhang.'],
+  formWindow: [
+    'Säilytä päärungon takaseinä pyydettyä ikkuna-aukkoa varten.',
+    'Keep the main rear wall for the requested window opening.',
+  ],
+  formFront: ['Etuseinä', 'Front wall'],
+  formBack: ['Takaseinä', 'Rear wall'],
+  formLeft: ['Vasen seinä', 'Left wall'],
+  formRight: ['Oikea seinä', 'Right wall'],
+  formCap: ['Kansi', 'Lid'],
+  formAssembly: [
+    'Sovita kunkin osaryhmän seinät. Päätyseinät peittävät pitkien seinien päät.',
+    'Dry-fit each group. Its end walls cap the sidewalls.',
+  ],
+  formFinish: [
+    'Anna tukien kovettua. Nosta osat merkitylle alustalle ja viimeistele saumat pikeerillä.',
+    'Let the supports set. Place each group on its indicated support and ice the seams.',
+  ],
+  formSeat: [
+    'Kalteva alareuna seuraa lapetta. Täytä sivuseinän pieni kiila pikeerillä.',
+    'The raked lower edge follows the roof. Ice the small wedge under the sidewall.',
+  ],
+  onSupport: ['Alusta', 'Support'],
+  ground: ['Pöytätaso', 'Ground'],
+  assemblyOrder: ['Kokoa alhaalta ylöspäin', 'Build from the ground up'],
+  technicalPlan: [
+    'Katkoviiva = katto tai kansi. Seinät nimellispaksuudella.',
+    'Dashed lines show roof plates and lids. Walls at nominal thickness.',
+  ],
+  formSection: [
+    'Leikkaus kulkee pohjaan merkitystä kohdasta.',
+    'Section taken at the line marked on the plan.',
+  ],
+  changedOutside: ['Kootut ulkomitat', 'Assembled outside dimensions'],
+
   archive: ['Avaa Tähtitutka-esimerkki', 'Open Star Radar example'],
   radarFeatures: [
     'Robottisilmät, ruutuikkunat ja luonnoksen tähden muoto.',
@@ -21,8 +132,8 @@ const entries = {
     'Choose the proposal or keep the current house before the next change.',
   ],
   ideaError: [
-    'Ehdotuksesta puuttui uusi siluetti tai salaisuus. Pyydä uusi yllätys.',
-    'The pitch needs a new silhouette and a hidden detail. Ask for another surprise.',
+    'Rakennuksen tilat eivät muuttuneet. Pyydä toista ehdotusta.',
+    'The rooms and structures did not change. Ask for another proposal.',
   ],
   profileError: [
     'Katon taitteet eivät muodosta tuettua harjaa. Kokeile yhtä leveää taitetta tai siirrä harjaa sivuun.',
@@ -77,12 +188,15 @@ const entries = {
     'The rear gable has an engraved window. The sidewalls mirror each other.',
   ],
   title: ['Piparkakkutarkastamo', 'Gingerbread Planning Office'],
-  office: ['Tonttulan rakennusvalvonta', 'Elf Borough Building Control'],
+  office: ['Tonttulan purkulautakunta', 'Elf Borough Demolition Committee'],
   desk: ['Lupatiski', 'Permit desk'],
   case: ['Asianumero', 'Case file'],
   revision: ['Revisio', 'Revision'],
   workshop: ['Piparkakkutalo', 'Gingerbread house'],
-  intro: ['Piirrä talo. Kutsu tonttu tarkastukselle.', 'Draw a house. Call in the elf inspector.'],
+  intro: [
+    'Piirrä talo. Purkulupa on jo myönnetty.',
+    'Draw a house. Its demolition permit is already approved.',
+  ],
   sketch: ['Luonnos', 'Sketch'],
   example: ['Esimerkkiluonnos', 'Example sketch'],
   ownSketch: ['Oma luonnos', 'Your sketch'],
@@ -90,8 +204,8 @@ const entries = {
   submit: ['Lähetä luonnos', 'Submit sketch'],
   imageHint: ['PNG, JPEG tai WebP · enintään 5 Mt', 'PNG, JPEG or WebP · up to 5 MB'],
   codexNote: ['Codexille lähetetään luonnos ja muutospyyntö.', 'Your sketch and request are sent to Codex.'],
-  inspector: ['Tarkastajan pöytäkirja', 'Inspector’s minutes'],
-  inspectorName: ['Tarkastaja Muru', 'Inspector Crumb'],
+  inspector: ['Murun piirustuspöytä', 'At Crumb’s drawing board'],
+  inspectorName: ['Muru', 'Crumb'],
   you: ['Suunnittelija', 'Designer'],
   model: ['Pienoismalli', 'Scale model'],
   assembled: ['Koottu', 'Assembled'],
@@ -126,14 +240,17 @@ const entries = {
     'Kaavat, pääpiirustukset ja pienoismallin leikkuutiedostot samassa paketissa.',
     'Templates, architectural drawings and mock-up cutting files in one packet.',
   ],
-  issued: ['Paistolupa myönnetty', 'Baking permit issued'],
+  issued: [
+    'Paistolupa myönnetty. Rakennus on suojeltu kahvitaukoon asti.',
+    'Baking permit issued. Listed building status expires at coffee break.',
+  ],
   download: ['Lataa lupapaketti', 'Download permit packet'],
   demo: ['Esimerkkimitat', 'Demo measurements'],
   measured: ['Mitat vahvistettu', 'Measurements confirmed'],
   settingsSaved: ['Mitat tallennettu.', 'Measurements saved.'],
   initial: [
-    'Robottisilmät hyväksytty. Kaiverretaanko kattoon lumihiutaleet vai piirilevy?',
-    'Robot eyes approved. Shall we engrave snowflakes or circuits on the roof?',
+    'Katso noita silmiä. Talo taisi huomata meidät ensin. Mitä sille piirretään kattoon?',
+    'Those eyes! I think the house spotted us first. What shall we draw on its roof?',
   ],
   exampleFeatures: [
     'Robottikasvot, paanukatto ja ruutuikkunat.',
@@ -160,10 +277,13 @@ const entries = {
   addSnow: ['Lumihiutaleet kattoon', 'Snowflakes on the roof'],
   addCircuits: ['Piirilevy kattoon', 'Circuits on the roof'],
   localChoice: [
-    'Tarkastettu käsin. Uusi kaiverrus on mallissa.',
-    'Desk check complete. The model has its new engraving.',
+    'Piirsin kuvion kattoon. Julkisivuraati tilasi harmaata, mutta kynäni oli eri mieltä.',
+    'I drew it on the roof. The design panel asked for grey. My pencil had other ideas.',
   ],
-  manualSaved: ['Käsin tehty muutos hyväksytty.', 'Manual revision accepted.'],
+  manualSaved: [
+    'Sinun kynänjälkesi. Pyöräytä taloa, niin nähdään toinenkin puoli.',
+    'Your handiwork! Give the house a turn so we can see the other side.',
+  ],
   undoDone: ['Edellinen versio palautettu.', 'Previous revision restored.'],
   interpret: ['Tulkitse luonnos', 'Interpret the sketch'],
   working: ['Tarkastaja tutkii piirustusta…', 'Inspector checking the drawing…'],
@@ -194,8 +314,8 @@ const entries = {
     '{kind}: part {id} needs at least {width} × {height} mm including margins. Check stock and usable bed.',
   ],
   addSheet: [
-    '{kind}: osalle {id} ei löytynyt paikkaa. Kokeile yhtä lisälevyä.',
-    '{kind}: no placement found for {id}. Try one more sheet.',
+    '{kind}: osalle {id} ei löytynyt paikkaa. Pidä levymäärä ennallaan ja kokeile pienempää lisäosaa tai yhdistä osia.',
+    '{kind}: no placement found for {id}. Keep the stock count and try a smaller addition or combine pieces.',
   ],
   bearing: [
     'Katon tuki tai räystäsvara ei riitä. Tarkista päätyvara (vähintään {extension} mm), sivuräystäs ({eave} mm) ja seinien vapaa väli.',
@@ -376,8 +496,17 @@ const entries = {
 };
 export const keys = Object.keys(entries);
 export const t = (lang, key, args = {}) => {
+  if (/^P[1-9][0-9]?-[AB]$/.test(key)) return t(lang, key.endsWith('A') ? 'cutProfile' : 'buttress');
+  const part = /^F[1-9][0-9]?-(F|B|L|R|C)$/.exec(key);
+  if (part)
+    return t(lang, { F: 'formFront', B: 'formBack', L: 'formLeft', R: 'formRight', C: 'formCap' }[part[1]]);
   const msg = entries[key]?.[lang === 'en' ? 1 : 0] ?? key;
   return msg.replace(/\{(\w+)\}/g, (_, k) =>
     ['kind', 'field'].includes(k) ? t(lang, args[k] ?? '') : String(args[k] ?? ''),
   );
 };
+
+export function partName(lang, p) {
+  const role = t(lang, p.id);
+  return [p.name?.[lang], role, p.integralName?.[lang]].filter(Boolean).join(' · ');
+}

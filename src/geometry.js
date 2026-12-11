@@ -1,3 +1,6 @@
+import { fail } from './issue.js';
+export { Issue, fail } from './issue.js';
+import { addForms, addSilhouettes, checkForms, formPoint, validateForms } from './forms.js';
 // Panel coordinates start at the upper left of each outward face, in edible mm.
 export const ids = ['G1', 'G2', 'S1', 'S2', 'R1', 'R2'];
 // The interior vertices are measured from the left eave (x) and wall top (y).
@@ -29,16 +32,6 @@ export const motifs = {
   roof: ['shingles', 'snow', 'circuits', 'sketchMotif'],
   sides: ['windows', 'bricks', 'circuits', 'sketchMotif'],
 };
-export class Issue extends Error {
-  constructor(code, args = {}) {
-    super(code);
-    this.code = code;
-    this.args = args;
-  }
-}
-export const fail = (code, args) => {
-  throw new Issue(code, args);
-};
 export const round = (n) => Math.round(n * 1000) / 1000;
 const rect = (w, h) => [
   [0, 0],
@@ -66,7 +59,15 @@ export function pathDistance(a, b, closedA = true, closedB = true) {
     for (const second of edges(b, closedB)) distance = Math.min(distance, segmentDist(first, second));
   return distance;
 }
-const inside = (point, poly) => edges(poly).every(([a, b]) => cross(a, b, point) >= -1e-7);
+const inside = (p, poly) => {
+  let odd = false;
+  for (const [a, b] of edges(poly)) {
+    if (pointDist(p, a, b) < 1e-7) return true;
+    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0])
+      odd = !odd;
+  }
+  return odd;
+};
 export const separated = (a, b, gap) =>
   !inside(a[0], b) && !inside(b[0], a) && pathDistance(a, b) >= gap - 1e-7;
 export function validateDesign(d) {
@@ -84,6 +85,7 @@ export function validateDesign(d) {
   }
   for (const [key, values] of Object.entries(motifs)) if (!values.includes(d[key])) fail('badDesign');
   if (!secrets.includes(d.secret ?? 'none')) fail('badDesign');
+  validateForms(d);
   const ridges = profileOf(d);
   if (
     !Array.isArray(ridges) ||
@@ -126,6 +128,9 @@ export function validateDesign(d) {
           'sketchMarks',
           'roofline',
           'secret',
+          'base',
+          'forms',
+          'silhouettes',
           ...dimensions,
           ...Object.keys(motifs),
         ].includes(k),
@@ -209,9 +214,9 @@ function carving(p, d) {
         [-0.3, 1],
       ]);
     }
-    flake(w * 0.5, d.rise * 0.67, Math.min(w * 0.04, d.rise * 0.11));
+    if (d.rise > 0) flake(w * 0.5, d.rise * 0.67, Math.min(w * 0.04, d.rise * 0.11));
   } else if (p.id === 'G2') {
-    flake(w * 0.5, d.rise * 0.68, Math.min(w * 0.07, d.rise * 0.16));
+    if (d.rise > 0) flake(w * 0.5, d.rise * 0.68, Math.min(w * 0.07, d.rise * 0.16));
     if (!d.opening) window(w * 0.5, d.rise + d.wall * 0.5, Math.min(w * 0.13, d.wall * 0.23));
   } else if (p.id[0] === 'S') {
     for (const x of [0.27, 0.73]) {
@@ -322,22 +327,43 @@ function roofGeometry(d) {
 export function panels(d) {
   validateDesign(d);
   const roofs = roofGeometry(d);
-  return [...ids, ...roofs.filter((f) => !ids.includes(f.id)).map((f) => f.id)].map((id) => {
-    const g = id[0] === 'G',
-      facet = roofs.find((f) => f.id === id);
-    const w = g ? d.width : facet ? d.length + 2 * d.endExtension : d.length;
-    const h = g ? d.rise + d.wall : facet ? facet.height : d.wall;
-    let top = [[0, d.rise], ...profileOf(d).map(({ x, y }) => [w * x, d.rise * (1 - y)]), [w, d.rise]];
-    if (id === 'G2') top = top.reverse().map(([x, y]) => [w - x, y]);
-    const outline = g ? [...top, [w, h], [0, h]] : rect(w, h);
-    const holes = [];
-    if (id === 'G2' && d.opening) {
-      const size = Math.min(d.width * 0.23, d.wall * 0.4);
-      holes.push(rect(size, size).map(([x, y]) => [x + (w - size) / 2, y + d.rise + (d.wall - size) / 2]));
+  const cottage =
+    d.base === 'free'
+      ? []
+      : [...ids, ...roofs.filter((f) => !ids.includes(f.id)).map((f) => f.id)].map((id) => {
+          const g = id[0] === 'G',
+            facet = roofs.find((f) => f.id === id);
+          const w = g ? d.width : facet ? d.length + 2 * d.endExtension : d.length;
+          const h = g ? d.rise + d.wall : facet ? facet.height : d.wall;
+          let top = [[0, d.rise], ...profileOf(d).map(({ x, y }) => [w * x, d.rise * (1 - y)]), [w, d.rise]];
+          if (id === 'G2') top = top.reverse().map(([x, y]) => [w - x, y]);
+          const outline = g ? [...top, [w, h], [0, h]] : rect(w, h);
+          const holes = [];
+          if (id === 'G2' && d.opening) {
+            const size = Math.min(d.width * 0.23, d.wall * 0.4);
+            holes.push(
+              rect(size, size).map(([x, y]) => [x + (w - size) / 2, y + d.rise + (d.wall - size) / 2]),
+            );
+          }
+          const p = { id, w, h, outline, holes, ...(facet ? { facet } : {}) };
+          return { ...p, lines: carving(p, d) };
+        });
+  const all = addForms(d, cottage);
+  if (d.base === 'free') {
+    const first = d.forms[0];
+    const roleIds = { F: 'G1', B: 'G2', L: 'S1', R: 'S2', C: 'R1' };
+    if (d.opening && !all.some((p) => p.id === first.id + '-B')) fail('formWindow');
+    for (const p of all.filter((p) => p.frame.id === first.id)) {
+      const role = roleIds[p.id.split('-')[1]],
+        height = Math.min(p.outline[2][1], p.outline[3][1]);
+      p.lines = carving({ ...p, id: role, h: height }, { ...d, wall: height, rise: 0, width: p.w });
+      if (role === 'G2' && d.opening) {
+        const size = Math.min(p.w * 0.23, height * 0.4);
+        p.holes = [rect(size, size).map(([x, y]) => [x + (p.w - size) / 2, y + (height - size) / 2])];
+      }
     }
-    const p = { id, w, h, outline, holes, ...(facet ? { facet } : {}) };
-    return { ...p, lines: carving(p, d) };
-  });
+  }
+  return addSilhouettes(d, all);
 }
 // Offset both sides of each open stroke. The intersection of consecutive offsets
 // gives a continuous, closed engraving ribbon with square ends in Fill mode.
@@ -409,6 +435,7 @@ export function validateCarving(parts, s) {
 // 3D axes are across the gable, up, and toward the front. z=0 is the middle.
 // The outer faces carry the engraving. The two gables cap the side ends.
 export function world(d, p, [u, v], ts, outer = true, explode = 0) {
+  if (p.frame) return formPoint(p, [u, v], ts, outer, explode);
   const [front, back, left, right] = ts,
     w = d.width,
     l = d.length,
@@ -436,7 +463,7 @@ export function world(d, p, [u, v], ts, outer = true, explode = 0) {
     }
   }
 }
-export function assembly(d, s) {
+function cottageAssembly(d, s) {
   const facets = roofGeometry(d),
     n = facets.length + 4,
     nom = (s.minT + s.maxT) / 2;
@@ -519,4 +546,10 @@ export function assembly(d, s) {
     food,
     mock,
   };
+}
+
+export function assembly(d, s, parts = panels(d)) {
+  const classic = d.base === 'free' ? null : cottageAssembly(d, s);
+  if (!d.forms?.length && !d.silhouettes?.length) return classic;
+  return checkForms(d, s, parts, classic, world);
 }

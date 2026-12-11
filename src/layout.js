@@ -1,4 +1,14 @@
-import { panels, assembly, validateCarving, separated, fail, round, edges } from './geometry.js';
+import {
+  panels,
+  assembly,
+  validateCarving,
+  separated,
+  Issue,
+  fail,
+  round,
+  edges,
+  world,
+} from './geometry.js';
 const numeric = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
 export function validateSettings(s, final = false) {
   if (!s || !['food', 'laser'].every((k) => s[k])) fail('badSettings');
@@ -76,12 +86,24 @@ function fit(p, sheet, stock, scale) {
         ys.add(y - h - g);
       }
     }
-    for (const y of ys)
-      for (const x of xs) {
+    search: for (const y of [...ys].sort((a, b) => a - b))
+      for (const x of [...xs].sort((a, b) => a - b)) {
         if (x < m - 1e-8 || y < m - 1e-8 || x + w > W - m + 1e-8 || y + h > H - m + 1e-8) continue;
         const item = { id: p.id, x, y, w, h, rot };
         item.poly = placePoints(p.outline, p, item, scale);
-        if (occupied.every((other) => separated(item.poly, other.poly, g))) options.push(item);
+        if (
+          occupied.every(
+            (other) =>
+              x + w + g <= other.x ||
+              other.x + other.w + g <= x ||
+              y + h + g <= other.y ||
+              other.y + other.h + g <= y ||
+              separated(item.poly, other.poly, g),
+          )
+        ) {
+          options.push(item);
+          break search;
+        }
       }
   }
   return options.sort((a, b) => a.y + a.h - (b.y + b.h) || a.x - b.x || a.w - b.w)[0];
@@ -149,7 +171,7 @@ export function nest(parts, s, key) {
 export function evaluate(design, settings, final = false) {
   validateSettings(settings, final);
   const parts = panels(design),
-    structure = assembly(design, settings);
+    structure = assembly(design, settings, parts);
   validateCarving(parts, settings);
   const food = nest(parts, settings, 'food'),
     laser = nest(parts, settings, 'laser');
@@ -180,4 +202,83 @@ export function evaluate(design, settings, final = false) {
     }
   }
   return { parts, structure, food, laser };
+}
+
+// A study can be discussed even when it cannot earn a permit. The strict
+// path above remains the only source for manufacturing files.
+export function preview(design, settings) {
+  try {
+    return evaluate(design, settings);
+  } catch (e) {
+    if (!(e instanceof Issue)) throw e;
+    validateSettings(settings);
+    const parts = panels(design);
+    const envelope = (t) => {
+      const ts = parts.map(() => t);
+      const points = parts.flatMap((p) =>
+        p.outline.flatMap((v) => [world(design, p, v, ts, true), world(design, p, v, ts, false)]),
+      );
+      const lo = [0, 1, 2].map((i) => Math.min(...points.map((v) => v[i]))),
+        hi = [0, 1, 2].map((i) => Math.max(...points.map((v) => v[i])));
+      return { size: [0, 2, 1].map((i) => hi[i] - lo[i]), center: lo.map((x, i) => (x + hi[i]) / 2) };
+    };
+    const middle = envelope((settings.minT + settings.maxT) / 2);
+    const structure = {
+      outside: middle.size,
+      center: middle.center,
+      low: envelope(settings.minT).size,
+      high: envelope(settings.maxT).size,
+      mockOutside: envelope(settings.mockT / settings.scale).size.map((v) => v * settings.scale),
+      food: { overhang: null },
+    };
+    const layout = (k) => {
+      try {
+        return nest(parts, settings, k);
+      } catch (err) {
+        if (!(err instanceof Issue)) throw err;
+        return [];
+      }
+    };
+    return {
+      parts,
+      structure,
+      food: layout('food'),
+      laser: layout('laser'),
+      issue: { code: e.code, args: e.args },
+    };
+  }
+}
+
+// Search a short ladder of proportional shell sizes on the actual stock.
+// This is a counterproposal for the designer. It never writes a revision.
+export function fittingAlternative(design, s) {
+  if (design.base === 'free') return null;
+  const maxT = Math.max(s.maxT, s.mockT / s.scale);
+  for (const percent of [100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50]) {
+    const ratio = percent / 100,
+      trial = {
+        ...design,
+        eave: Math.max(design.eave, Math.ceil(maxT)),
+        endExtension: Math.max(design.endExtension, Math.ceil(2 * maxT)),
+      };
+    for (const [key, min] of [
+      ['width', 60],
+      ['length', 60],
+      ['wall', 35],
+      ['rise', 18],
+    ])
+      trial[key] = Math.max(min, Math.round(design[key] * ratio));
+    try {
+      const ev = evaluate(trial, s);
+      return {
+        design: trial,
+        partCount: ev.parts.length,
+        foodSheets: ev.food.length,
+        mockSheets: ev.laser.length,
+      };
+    } catch (error) {
+      if (!(error instanceof Issue)) throw error;
+    }
+  }
+  return null;
 }

@@ -110,8 +110,7 @@ export function modelView(host, d, ev, s, mode, thickness, angles, orbitLabel) {
   );
   const explode = mode === 'exploded' ? Math.max(d.width, d.length) * 0.22 : 0;
   let renderer, scene, camera, observer, drag;
-  const radius =
-    Math.max(d.width + 2 * d.eave, d.length + 2 * d.endExtension, d.wall + d.rise) + explode * 1.6;
+  const radius = Math.max(...ev.structure.outside) + explode * 2.4;
   function fallback() {
     const faces = projectFaces(d, ev.parts, ts, angles.yaw, angles.pitch, explode);
     const points = faces.flatMap((f) => f.points),
@@ -177,7 +176,9 @@ export function modelView(host, d, ev, s, mode, thickness, angles, orbitLabel) {
     camera.bottom = -camera.top;
     camera.right = camera.top * aspect;
     camera.left = -camera.right;
-    const target = new THREE.Vector3(0, (d.wall + d.rise) * 0.5 + explode * 0.25, 0),
+    const target = new THREE.Vector3(...(ev.structure.center ?? [0, (d.wall + d.rise) / 2, 0])).add(
+        new THREE.Vector3(0, explode * 0.25, 0),
+      ),
       dist = radius * 4;
     camera.position
       .set(

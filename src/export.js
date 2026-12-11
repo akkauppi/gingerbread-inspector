@@ -3,7 +3,7 @@ import { zipSync, strToU8 } from 'fflate';
 import { evaluate, placePoints } from './layout.js';
 import { round, ribbon, world, profileOf } from './geometry.js';
 import { projectFaces } from './views.js';
-import { t } from './strings.js';
+import { t, partName } from './strings.js';
 
 const pathD = (points, closed) =>
   points.map(([x, y], i) => (i ? 'L' : 'M') + round(x) + ' ' + round(y)).join(' ') + (closed ? ' Z' : '');
@@ -75,7 +75,9 @@ export function templates(parts, lang, guide) {
           }
           txt(doc, tr('office'), 13, 14, 9, red, 'courier');
           txt(doc, tr(icing ? 'icing' : 'templates'), 13, 25, 22, dark, 'times', 'bold');
-          txt(doc, p.id + '  ' + tr(p.id), 13, 34, 13);
+          const title = p.id + '  ' + partName(lang, p);
+          doc.setFont('helvetica', 'normal').setFontSize(13);
+          txt(doc, title, 13, 34, Math.min(13, (13 * 120) / doc.getTextWidth(title)));
           txt(doc, tr('tile') + ' ' + (col + 1) + '/' + nx + ' × ' + (row + 1) + '/' + ny, 140, 34);
           const ox = 13,
             oy = 44;
@@ -147,6 +149,97 @@ function dim(doc, x1, y1, x2, y2, value) {
     doc.line(x - 1, y + 1, x + 1, y - 1);
   txt(doc, String(Math.round(value * 10) / 10), (x1 + x2) / 2 + 1, (y1 + y2) / 2 - 1, 7);
 }
+// Intersect the actual extruded panel with a transverse plane. Each panel has
+// exactly one local axis with a Z component (u, v, or the extrusion normal).
+function sectionLoops(d, p, ts, z) {
+  const at = (uv, o) => world(d, p, uv, ts, o),
+    origin = at([0, 0], false);
+  const extrusion = at([0, 0], true)[2] - origin[2];
+  const loops = [p.outline, ...p.holes];
+  if (Math.abs(extrusion) > 1e-7) {
+    const t = (z - origin[2]) / extrusion;
+    return t > 0 && t < 1 ? loops.map((loop) => loop.map((uv) => at(uv, false))) : [];
+  }
+  const alongU = at([1, 0], false)[2] - origin[2],
+    axis = Math.abs(alongU) > 0.5 ? 0 : 1;
+  const dz = axis === 0 ? alongU : at([0, 1], false)[2] - origin[2],
+    v = (z - origin[2]) / dz;
+  const hits = [];
+  for (const loop of loops)
+    for (let i = 0; i < loop.length; i++) {
+      const a = loop[i],
+        b = loop[(i + 1) % loop.length];
+      if (a[axis] > v === b[axis] > v) continue;
+      const k = (v - a[axis]) / (b[axis] - a[axis]);
+      hits.push(a.map((x, j) => x + (b[j] - x) * k));
+    }
+  hits.sort((a, b) => a[1 - axis] - b[1 - axis]);
+  const out = [];
+  for (let i = 1; i < hits.length; i += 2) {
+    const a = hits[i - 1],
+      b = hits[i];
+    out.push([at(a, false), at(b, false), at(b, true), at(a, true)]);
+  }
+  return out;
+}
+function compositePlan(doc, d, parts, ts, k, lang) {
+  const solids = parts.map((p) => ({
+    p,
+    pts: p.outline.flatMap((v) => [world(d, p, v, ts, false), world(d, p, v, ts, true)]),
+  }));
+  const coords = solids.flatMap((s) => s.pts),
+    site = bounds(coords.map(([x, y, z]) => [x, z]));
+  const midX = (site.x0 + site.x1) / 2,
+    midZ = (site.y0 + site.y1) / 2;
+  const px = (x) => 74 + (x - midX) * k,
+    pz = (z) => 72 + (z - midZ) * k;
+  for (const { p, pts } of solids) {
+    const b = bounds(pts.map(([x, y, z]) => [x, z])),
+      roof = p.facet || p.frame?.role === 'cap';
+    doc
+      .setLineWidth(roof ? 0.18 : 0.3)
+      .setDrawColor(dark)
+      .setFillColor(pale)
+      .setLineDashPattern(roof ? [1.1, 0.8] : [], 0);
+    doc.rect(px(b.x0), pz(b.y0), (b.x1 - b.x0) * k, (b.y1 - b.y0) * k, roof ? 'S' : 'FD');
+  }
+  const target =
+    solids.find((o) => o.p.frame?.role === 'brace') ?? solids.find((o) => o.p.frame?.role === 'side');
+  const zb = target ? bounds(target.pts.map(([x, y, z]) => [x, z])) : site;
+  const z = (zb.y0 + zb.y1) / 2 + 0.001;
+  doc
+    .setDrawColor(red)
+    .setLineDashPattern([1.5, 1], 0)
+    .line(px(site.x0) - 3, pz(z), px(site.x1) + 3, pz(z));
+  doc.setLineDashPattern([], 0);
+  txt(doc, 'A', px(site.x0) - 6, pz(z), 8, red);
+  txt(doc, 'A', px(site.x1) + 4, pz(z), 8, red);
+  dim(doc, px(site.x0), pz(site.y1) + 5, px(site.x1), pz(site.y1) + 5, site.x1 - site.x0);
+  dim(doc, px(site.x1) + 8, pz(site.y0), px(site.x1) + 8, pz(site.y1), site.y1 - site.y0);
+  const sy = (y) => 101 - y * k,
+    sx = (x) => 208 + (x - midX) * k;
+  let cutHeight = 0;
+  for (const p of parts)
+    for (const [i, loop] of sectionLoops(d, p, ts, z).entries()) {
+      cutHeight = Math.max(cutHeight, ...loop.map((pt) => pt[1]));
+      doc
+        .setDrawColor(dark)
+        .setFillColor(i && p.holes.length ? '#ffffff' : pale)
+        .setLineWidth(0.38);
+      poly(
+        doc,
+        loop.map(([x, y]) => [sx(x), sy(y)]),
+        true,
+        'FD',
+      );
+    }
+  doc
+    .setLineWidth(0.25)
+    .setDrawColor(dark)
+    .line(sx(site.x0) - 3, 101, sx(site.x1) + 3, 101);
+  if (cutHeight > 0) dim(doc, sx(site.x1) + 3, 101, sx(site.x1) + 3, sy(cutHeight), cutHeight);
+  txt(doc, t(lang, 'formSection'), 151, 118, 8);
+}
 export function architectural(d, s, ev, lang, rev, date) {
   const doc = pdf('a3', 'landscape'),
     tr = (k) => t(lang, k),
@@ -158,8 +251,9 @@ export function architectural(d, s, ev, lang, rev, date) {
     roofW = ev.structure.outside[0],
     roofL = ev.structure.outside[1];
   const ratio =
-      [1, 2, 5, 10, 20].find((r) => Math.max(roofW, roofL) / r <= 106 && roofL / r <= 98 && h / r <= 76) ||
-      20,
+      [1, 2, 2.5, 5, 10, 20, 50].find(
+        (r) => Math.max(roofW, roofL) / r <= 106 && roofL / r <= 98 && h / r <= 76,
+      ) || 20,
     k = 1 / ratio;
   doc.setDrawColor(dark).setLineWidth(0.4).rect(7, 7, 406, 283);
   const heading = (name, x, y) => {
@@ -171,65 +265,71 @@ export function architectural(d, s, ev, lang, rev, date) {
   heading('back', 15, 139);
   heading('left', 150, 139);
   heading('right', 284, 139);
-  const cx = 74,
-    cy = 72;
-  doc.setFillColor(pale).setDrawColor(dark).setLineWidth(0.35);
-  for (const [x, y, ww, hh] of [
-    [-w / 2, -l / 2, w, th],
-    [-w / 2, l / 2 - th, w, th],
-    [-w / 2, -l / 2 + th, th, d.length],
-    [w / 2 - th, -l / 2 + th, th, d.length],
-  ])
-    doc.rect(cx + x * k, cy + y * k, ww * k, hh * k, 'FD');
-  doc.setLineDashPattern([1.5, 1.2], 0).setLineWidth(0.18);
-  const roofLeft = Math.min(
-    ...ev.parts.filter((p) => p.facet).flatMap((p) => [0, p.h].map((v) => world(d, p, [0, v], ts, true)[0])),
-  );
-  doc.rect(cx + roofLeft * k, cy - (roofL * k) / 2, roofW * k, roofL * k);
-  for (const knot of profileOf(d)) {
-    const x = cx + (knot.x - 0.5) * w * k;
-    doc.line(x, cy - (roofL * k) / 2, x, cy + (roofL * k) / 2);
-  }
-  doc.setDrawColor(red);
-  doc.line(cx - (roofW * k) / 2 - 5, cy, cx + (roofW * k) / 2 + 5, cy);
-  doc.setLineDashPattern([], 0);
-  txt(doc, 'A', cx - (roofW * k) / 2 - 8, cy, 8, red);
-  txt(doc, 'A', cx + (roofW * k) / 2 + 6, cy, 8, red);
-  dim(doc, cx - (w * k) / 2, cy + (roofL * k) / 2 + 5, cx + (w * k) / 2, cy + (roofL * k) / 2 + 5, w);
-  dim(doc, cx + (roofW * k) / 2 + 13, cy - (l * k) / 2, cx + (roofW * k) / 2 + 13, cy + (l * k) / 2, l);
-  txt(doc, 'G1', cx - 2, cy + (l * k) / 2 - 5, 7, red, 'courier');
-  txt(doc, 'G2', cx - 2, cy - (l * k) / 2 + 7, 7, red, 'courier');
-  const scx = 208,
-    base = 102,
-    section = (pts) => pts.map(([x, y]) => [scx + x * k, base - y * k]);
-  doc.setFillColor(pale).setDrawColor(dark).setLineWidth(0.45);
-  for (const side of [-1, 1])
-    poly(
-      doc,
-      section([
-        [(side * w) / 2, 0],
-        [side * (w / 2 - th), 0],
-        [side * (w / 2 - th), d.wall],
-        [(side * w) / 2, d.wall],
-      ]),
-      true,
-      'FD',
+  const composed = ev.parts.some((p) => p.frame);
+  if (composed) compositePlan(doc, d, ev.parts, ts, k, lang);
+  else {
+    const cx = 74,
+      cy = 72;
+    doc.setFillColor(pale).setDrawColor(dark).setLineWidth(0.35);
+    for (const [x, y, ww, hh] of [
+      [-w / 2, -l / 2, w, th],
+      [-w / 2, l / 2 - th, w, th],
+      [-w / 2, -l / 2 + th, th, d.length],
+      [w / 2 - th, -l / 2 + th, th, d.length],
+    ])
+      doc.rect(cx + x * k, cy + y * k, ww * k, hh * k, 'FD');
+    doc.setLineDashPattern([1.5, 1.2], 0).setLineWidth(0.18);
+    const roofLeft = Math.min(
+      ...ev.parts
+        .filter((p) => p.facet)
+        .flatMap((p) => [0, p.h].map((v) => world(d, p, [0, v], ts, true)[0])),
     );
-  for (const p of ev.parts.filter((p) => p.id[0] === 'R')) {
-    const corners = [
-      [0, 0, false],
-      [0, p.h, false],
-      [0, p.h, true],
-      [0, 0, true],
-    ];
-    poly(doc, section(corners.map(([u, v, o]) => world(d, p, [u, v], ts, o))), true, 'FD');
+    doc.rect(cx + roofLeft * k, cy - (roofL * k) / 2, roofW * k, roofL * k);
+    for (const knot of profileOf(d)) {
+      const x = cx + (knot.x - 0.5) * w * k;
+      doc.line(x, cy - (roofL * k) / 2, x, cy + (roofL * k) / 2);
+    }
+    doc.setDrawColor(red);
+    doc.line(cx - (roofW * k) / 2 - 5, cy, cx + (roofW * k) / 2 + 5, cy);
+    doc.setLineDashPattern([], 0);
+    txt(doc, 'A', cx - (roofW * k) / 2 - 8, cy, 8, red);
+    txt(doc, 'A', cx + (roofW * k) / 2 + 6, cy, 8, red);
+    dim(doc, cx - (w * k) / 2, cy + (roofL * k) / 2 + 5, cx + (w * k) / 2, cy + (roofL * k) / 2 + 5, w);
+    dim(doc, cx + (roofW * k) / 2 + 13, cy - (l * k) / 2, cx + (roofW * k) / 2 + 13, cy + (l * k) / 2, l);
+    txt(doc, 'G1', cx - 2, cy + (l * k) / 2 - 5, 7, red, 'courier');
+    txt(doc, 'G2', cx - 2, cy - (l * k) / 2 + 7, 7, red, 'courier');
+    const scx = 208,
+      base = 102,
+      section = (pts) => pts.map(([x, y]) => [scx + x * k, base - y * k]);
+    doc.setFillColor(pale).setDrawColor(dark).setLineWidth(0.45);
+    for (const side of [-1, 1])
+      poly(
+        doc,
+        section([
+          [(side * w) / 2, 0],
+          [side * (w / 2 - th), 0],
+          [side * (w / 2 - th), d.wall],
+          [(side * w) / 2, d.wall],
+        ]),
+        true,
+        'FD',
+      );
+    for (const p of ev.parts.filter((p) => p.id[0] === 'R')) {
+      const corners = [
+        [0, 0, false],
+        [0, p.h, false],
+        [0, p.h, true],
+        [0, 0, true],
+      ];
+      poly(doc, section(corners.map(([u, v, o]) => world(d, p, [u, v], ts, o))), true, 'FD');
+    }
+    dim(doc, scx + (roofW * k) / 2 + 5, base, scx + (roofW * k) / 2 + 5, base - h * k, h);
+    dim(doc, scx - (w * k) / 2 - 7, base, scx - (w * k) / 2 - 7, base - d.wall * k, d.wall);
+    doc.setDrawColor(85).setLineWidth(0.3);
+    doc.line(scx - (roofW * k) / 2 - 9, base, scx + (roofW * k) / 2 + 9, base);
+    txt(doc, tr('ridgeNote'), 152, 112, 8);
+    txt(doc, tr('bearingNote'), 152, 118, 8);
   }
-  dim(doc, scx + (roofW * k) / 2 + 5, base, scx + (roofW * k) / 2 + 5, base - h * k, h);
-  dim(doc, scx - (w * k) / 2 - 7, base, scx - (w * k) / 2 - 7, base - d.wall * k, d.wall);
-  doc.setDrawColor(85).setLineWidth(0.3);
-  doc.line(scx - (roofW * k) / 2 - 9, base, scx + (roofW * k) / 2 + 9, base);
-  txt(doc, tr('ridgeNote'), 152, 112, 8);
-  txt(doc, tr('bearingNote'), 152, 118, 8);
   for (const [yaw, x, y] of [
     [0, 342, 74],
     [Math.PI, 74, 191],
@@ -260,7 +360,7 @@ export function architectural(d, s, ev, lang, rev, date) {
   doc.line(233, 269, 413, 269);
   txt(doc, tr('office'), 14, 257, 10, red, 'courier');
   txt(doc, tr('drawings'), 14, 272, 24, dark, 'times', 'bold');
-  txt(doc, tr('planNote'), 14, 281, 9);
+  txt(doc, tr(composed ? 'technicalPlan' : 'planNote'), 14, 281, 9);
   doc.line(144, 248, 144, 290);
   txt(doc, tr('designer'), 148, 254, 7);
   txt(doc, s.drawnBy || tr('workgroup'), 148, 263, 10);
@@ -284,7 +384,13 @@ function assemblyPage(d, s, ev, lang, rev) {
   txt(doc, tr('office') + '    PP-007 / ' + rev, 14, 17, 10, red, 'courier');
   txt(doc, tr('assembly'), 14, 31, 24, dark, 'times', 'bold');
   const ts = Array(ev.parts.length).fill((s.minT + s.maxT) / 2);
-  const views = [ev.parts.filter((p) => p.id[0] !== 'R'), ev.parts.filter((p) => p.id[0] !== 'R'), ev.parts];
+  const composed = ev.parts.some((p) => p.frame);
+  const ground = new Set((d.forms ?? []).filter((f) => f.on === 'ground').map((f) => f.id));
+  const walls = ev.parts.filter(
+    (p) => !p.facet && (!p.frame || (ground.has(p.frame.id) && p.frame.role !== 'cap')),
+  );
+  const covered = ev.parts.filter((p) => !p.frame || ground.has(p.frame.id));
+  const views = [walls, composed ? covered : walls, ev.parts];
   for (const [i, group] of views.entries()) {
     const y = 54 + i * 75,
       faces = projectFaces(d, group, ts, 0.62, 0.44, i === 0 ? 36 : i === 2 ? 18 : 0),
@@ -292,7 +398,22 @@ function assemblyPage(d, s, ev, lang, rev) {
     plateView(doc, faces, 56, y + 20, Math.min(83 / (b.x1 - b.x0), 61 / (b.y1 - b.y0)), true);
     txt(doc, '0' + (i + 1), 109, y + 8, 18, red, 'courier');
     doc.setFont('helvetica', 'normal').setTextColor(dark).setFontSize(11);
-    doc.text(doc.splitTextToSize(tr(['dryFit', 'ice', 'roofStep'][i]), 82), 109, y + 20);
+    doc.text(
+      doc.splitTextToSize(
+        tr((composed ? ['formAssembly', 'baseIce', 'formFinish'] : ['dryFit', 'ice', 'roofStep'])[i]),
+        82,
+      ),
+      109,
+      y + 20,
+    );
+    if (composed) {
+      const ids = group.filter((p) => i === 0 || !views[i - 1].includes(p)).map((p) => p.id);
+      if (ids.length) {
+        doc.setFont('courier', 'normal').setFontSize(8).setTextColor(red);
+        doc.text(doc.splitTextToSize(ids.join('  '), 85), 109, y + 42);
+      }
+      continue;
+    }
     txt(
       doc,
       i === 2
@@ -309,6 +430,56 @@ function assemblyPage(d, s, ev, lang, rev) {
     );
   }
   txt(doc, tr('fitNote'), 14, 283);
+  return bytes(doc);
+}
+// A board is a physical rectangle. Keep its assigned pieces identifiable at
+// the baking table even when several boards have the same dimensions.
+function foodBoardMap(ev, stock, lang) {
+  const doc = pdf('a4', 'landscape'),
+    tr = (k) => t(lang, k);
+  for (const [index, sheet] of ev.food.entries()) {
+    if (index) doc.addPage('a4', 'landscape');
+    txt(doc, tr('boardMap'), 14, 17, 19, dark, 'times', 'bold');
+    txt(
+      doc,
+      tr('sheet') +
+        ' ' +
+        (index + 1) +
+        ' / ' +
+        ev.food.length +
+        '    ' +
+        sheet.width +
+        ' × ' +
+        sheet.height +
+        ' mm',
+      14,
+      26,
+      11,
+    );
+    const k = Math.min(1, 265 / sheet.width, 148 / sheet.height),
+      x = (297 - sheet.width * k) / 2,
+      y = 35;
+    doc
+      .setDrawColor(dark)
+      .setFillColor('#fffdf7')
+      .setLineWidth(0.3)
+      .rect(x, y, sheet.width * k, sheet.height * k, 'FD');
+    doc.setLineWidth(0.15).setLineDashPattern([1, 1], 0);
+    const m = stock.margin;
+    doc.rect(x + m * k, y + m * k, (sheet.width - 2 * m) * k, (sheet.height - 2 * m) * k);
+    doc.setLineDashPattern([], 0);
+    for (const it of sheet.items) {
+      const shape = it.poly.map(([u, v]) => [x + u * k, y + v * k]);
+      doc.setFillColor(pale).setDrawColor(dark).setLineWidth(0.25);
+      poly(doc, shape, true, 'FD');
+      const p = ev.parts.find((q) => q.id === it.id);
+      // The midpoint of a decorative stroke lies on the material of concave profiles, too.
+      const pt = p.lines[0]?.[0] ?? [p.w * 0.5, p.h * 0.7];
+      const [[a, b]] = placePoints([pt], p, it, 1);
+      txt(doc, it.id, x + a * k, y + b * k, 7, red, 'courier', 'bold');
+    }
+    txt(doc, tr('boardMapNote'), 14, 198, 9);
+  }
   return bytes(doc);
 }
 export function packet({
@@ -336,15 +507,46 @@ export function packet({
     revision,
     date,
   );
+  files[fi ? 'taikinalevykartta.pdf' : 'dough-board-map.pdf'] = foodBoardMap(ev, s.food, lang);
   files[fi ? 'kokoaminen.pdf' : 'assembly.pdf'] = assemblyPage(d, s, ev, lang, revision);
   const dims = (values) => values.map(round).join(' × ') + ' mm';
   files[fi ? 'osaluettelo.txt' : 'parts.txt'] = strToU8(
     [
       tr('parts') + ' · PP-007 / ' + revision,
       tr('flatDims'),
-      ...ev.parts.map((p) => p.id + '  ' + tr(p.id) + '  ' + dims([p.w, p.h])),
+      ...ev.parts.map((p) => p.id + '  ' + partName(lang, p) + '  ' + dims([p.w, p.h])),
+      ...(ev.parts.some((p) => p.frame)
+        ? [
+            tr('assemblyOrder'),
+            ...(d.forms ?? []).map(
+              (f) => f.id + '  ' + tr('onSupport') + ' ' + (f.on === 'ground' ? tr('ground') : f.on),
+            ),
+            ...(d.silhouettes ?? []).map(
+              (p) =>
+                p.id +
+                '  ' +
+                tr('onSupport') +
+                ' ' +
+                (p.on === 'ground' ? tr('ground') : p.on) +
+                ' · ' +
+                tr(ev.parts.some((q) => q.integral === p.id) ? 'integralRim' : 'profilePair'),
+            ),
+            ...((d.forms ?? []).some((f) => /^R[1-9]/.test(f.on)) ? [tr('formSeat')] : []),
+          ]
+        : []),
       tr('outside') + '  ' + dims(ev.structure.outside),
       tr('body') + '  ' + dims(ev.structure.body),
+      tr('boardMap'),
+      ...ev.food.map(
+        (sheet, i) =>
+          tr('sheet') +
+          ' ' +
+          (i + 1) +
+          ' · ' +
+          dims([sheet.width, sheet.height]) +
+          ' · ' +
+          sheet.items.map((it) => it.id).join(', '),
+      ),
       tr('fitNote'),
     ].join('\n'),
   );
@@ -373,7 +575,19 @@ export function packet({
         dims([b.x1 - b.x0, b.y1 - b.y0]),
     );
     for (const it of sheet.items)
-      note.push('  ' + it.id + ' ' + tr(it.id) + '  ' + dims([it.w, it.h]) + ' @ ' + dims([it.x, it.y]));
+      note.push(
+        '  ' +
+          it.id +
+          ' ' +
+          partName(
+            lang,
+            ev.parts.find((p) => p.id === it.id),
+          ) +
+          '  ' +
+          dims([it.w, it.h]) +
+          ' @ ' +
+          dims([it.x, it.y]),
+      );
   }
   files[fi ? 'LightBurn-asetukset.txt' : 'LightBurn-setup.txt'] = strToU8(note.join('\n'));
   return zipSync(files, { level: 6 });

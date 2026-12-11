@@ -32,8 +32,19 @@ Physical acceptance is outstanding. Measure a printed scale bar, verify LightBur
 
 ## The inspector’s design experiment
 
-The children can now ask Codex for an architectural surprise. It chooses the actual ridge and fold positions from the sketch, gives the building a name in both languages and adds a small discovery on the rear gable. Four walls and two to four flat roof facets give a six-to-eight-piece budget.
+The children can now ask Codex for an architectural surprise. It chooses the actual ridge and fold positions from the sketch, gives the building a name in both languages and adds a small discovery on the rear gable. The first experiment explored four walls and two to four roof facets. Later sketches can replace that shell or add their own pieces.
 
 The design stays pending while the children switch between the current house and the pitch. They can inspect either in 3D, exploded or nested, compare changed pieces and stock use, and accept or keep their current house. The shared roof profile drives both mirrored gables, every roof blank, the roof bearing checks and the architectural projections. Tests cover 64, 128 and 256 extreme thickness combinations for six, seven and eight parts.
 
 In the live experiment Codex proposed *Tähtitutka / Star Radar*. Its seventh panel turns the sharp left peak into a two-stage descending roof. A little comet hides on the rear gable. The demo scale and wall dimensions stayed fixed, and the original two dough sheets and one mock-up sheet still sufficed. The case is bundled for offline replay. Its Finnish permit has 14 actual-size A4 pages including icing guides, plus a separate A3 architectural sheet.
+
+## The shark-fin amendment
+
+The family can spend parts where the idea needs them. Keep measured stock, margins, clearance and layer calibration binding. Let the children negotiate structure, flat dimensions and which details share a piece. Offer changed dimensions for explicit review. Retain drawable studies that need another round of fitting.
+
+1. Give the designer two composable tools. Forms provide open or enclosed rooms with level rims on the ground, roofs or lids. A freely drawn profile can become its own cut part with a buttress, or extend an open wall’s existing outline.
+2. Replay the Finnish chimney request on a real thread. Its four pitched-foot walls are a hollow, open chimney. Then ask for two independent shark fins and a fountain. Follow both fins from their roof supports to the actual-size templates and CUT paths.
+3. Derive plans, sections, elevations and the assembly order from those same parts. Run a fixed-stock negotiation, a study that exceeds available stock, a manual edit, language switching and an offline permit from the archived design.
+4. Keep Crumb’s dialogue short enough to say out loud at a floury table. Give the drawing and stock counts their own space. Capture the working interface with synthetic material for the README.
+
+The current rehearsal uses six 200 × 150 mm food boards and three independently configured mock-up boards. With 5 mm demo margins the 190 mm roof blank fits exactly. The shark and fountain use all six food boards and two mock-up boards. Each finished ZIP includes a dough-board map. Reducing the supply to five food boards makes the original house fail. A tested proportional alternative preserves both fins and the fountain while changing the shell from 122 × 146 to 110 × 131 mm. An earlier separate SDK trial used a single 315 × 230 mm food board and explicitly negotiated a 79 × 95 mm shell.

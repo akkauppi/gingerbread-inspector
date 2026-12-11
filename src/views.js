@@ -1,4 +1,5 @@
 import { world } from './geometry.js';
+import earcut from '../node_modules/three/src/extras/lib/earcut.js';
 
 const side = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
 
@@ -26,24 +27,56 @@ function intersection(subject, clip) {
   return out;
 }
 function depthAt(points, p) {
-  const [a, b, c] = points,
-    area = side(a, b, c);
+  const [a, b] = points,
+    c = points
+      .slice(2)
+      .reduce((best, q) => (Math.abs(side(a, b, q)) > Math.abs(side(a, b, best)) ? q : best), points[2]);
+  const area = side(a, b, c);
   return (a[2] * side(b, c, p) + b[2] * side(c, a, p) + c[2] * side(a, b, p)) / area;
+}
+function convexPieces(face) {
+  const ring = face.points;
+  if (
+    !face.holes.length &&
+    ring.every((p, i) => side(p, ring[(i + 1) % ring.length], ring[(i + 2) % ring.length]) >= -1e-8)
+  )
+    return [ring];
+  const points = [...ring],
+    holes = [];
+  for (const loop of face.holes) {
+    holes.push(points.length);
+    points.push(...loop);
+  }
+  const ix = earcut(
+    points.flatMap((p) => p.slice(0, 2)),
+    holes,
+  );
+  const triangles = [];
+  for (let i = 0; i < ix.length; i += 3) {
+    const tri = ix.slice(i, i + 3).map((j) => points[j]);
+    triangles.push(side(...tri) > 0 ? tri : tri.reverse());
+  }
+  return triangles;
+}
+function sharedInterior(a, b) {
+  for (const subject of a)
+    for (const clip of b) {
+      const overlap = intersection(subject, clip);
+      const area = overlap.reduce((acc, p, k) => acc + side([0, 0], p, overlap[(k + 1) % overlap.length]), 0);
+      if (area > 1e-5) return [0, 1].map((k) => overlap.reduce((acc, p) => acc + p[k], 0) / overlap.length);
+    }
+  return null;
 }
 function paintOrder(faces) {
   faces.sort((a, b) => a.depth - b.depth);
-  const behind = faces.map(() => new Set());
+  const behind = faces.map(() => new Set()),
+    pieces = faces.map(convexPieces);
   for (let i = 0; i < faces.length; i++)
     for (let j = i + 1; j < faces.length; j++) {
       const a = faces[i].points,
         b = faces[j].points,
-        over = intersection(a, b);
-      if (
-        over.length < 3 ||
-        Math.abs(over.reduce((sum, p, k) => sum + side([0, 0], p, over[(k + 1) % over.length]), 0)) < 0.0001
-      )
-        continue;
-      const center = [0, 1].map((k) => over.reduce((sum, p) => sum + p[k], 0) / over.length);
+        center = sharedInterior(pieces[i], pieces[j]);
+      if (!center) continue;
       const diff = depthAt(a, center) - depthAt(b, center);
       if (diff > 1e-6) behind[i].add(j);
       if (diff < -1e-6) behind[j].add(i);

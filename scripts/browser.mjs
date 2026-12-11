@@ -18,6 +18,35 @@ let invalidSize = false,
   releaseTurn,
   turnStarted;
 async function inspector(ctx) {
+  if (ctx.request.startsWith('Study fit')) {
+    const candidate = {
+      ...ctx.design,
+      forms: [
+        {
+          id: 'F1',
+          on: 'ground',
+          x: 450,
+          z: 0,
+          width: 420,
+          depth: 50,
+          height: 35,
+          walls: 'closed',
+          lid: false,
+          detail: 'bricks',
+        },
+      ],
+    };
+    return {
+      threadId: 'fixture-study',
+      proposal: {
+        design: candidate,
+        title: { fi: 'Leveä siipi', en: 'Broad wing' },
+        verdict: { fi: 'Pitkä sali.', en: 'A long hall.' },
+        features: { fi: 'Robotti', en: 'Robot' },
+        assumptions: { fi: 'Umpriseinä', en: 'Solid wall' },
+      },
+    };
+  }
   if (invalidSize)
     return {
       threadId: 'fixture',
@@ -46,6 +75,20 @@ async function inspector(ctx) {
             { x: 0.62, y: 1 },
           ],
           secret: 'ladder',
+          forms: [
+            {
+              id: 'F1',
+              on: 'ground',
+              x: 135,
+              z: 0,
+              width: 42,
+              depth: 36,
+              height: 38,
+              walls: 'openFront',
+              lid: true,
+              detail: 'bricks',
+            },
+          ],
         },
         title: { fi: 'Lyhtyasema', en: 'Lantern station' },
         verdict: { fi: 'Lyhty avautuu!', en: 'The lantern opens!' },
@@ -84,8 +127,7 @@ try {
       (r) => r.url() === base + '/api/' + route && r.request().method() === 'POST',
       { timeout: 150000 },
     );
-    await click(id);
-    const resp = await wait;
+    const [resp] = await Promise.all([wait, click(id)]);
     const data = await resp.json();
     assert.equal(resp.status(), status, JSON.stringify(data.code || ''));
     await page.waitForFunction(() => !document.querySelector('#submit')?.disabled);
@@ -183,9 +225,8 @@ try {
   const approved = (await get()).design;
   state = await post('surprise', 'surprise');
   assert.deepEqual(state.design, approved);
-  assert.notDeepEqual(state.proposal.design.roofline, approved.roofline);
-  assert.ok(state.proposal.evaluation.parts.length >= 6 && state.proposal.evaluation.parts.length <= 8);
-  assert.ok(state.proposal.design.secret !== 'none');
+  assert.ok(state.proposal.design.forms?.length || state.proposal.design.silhouettes?.length);
+  assert.ok(state.proposal.evaluation.food.length <= state.settings.food.count);
   await click('pick-current');
   await click('pick-proposal');
   await click('fi');
@@ -229,7 +270,63 @@ try {
   assert.equal(archive.evaluation.parts.length, 7);
   state = await post('undo', 'undo');
   assert.deepEqual(state.design, approved);
+  await click('dismiss');
+  const shark = await post('sharkArchive', 'example');
+  assert.equal(shark.evaluation.parts.length, 13);
+  assert.equal(shark.evaluation.food.length, 6);
+  assert.equal(shark.evaluation.laser.length, 2);
+  await click('fi');
+  await page.setViewportSize({ width: 1380, height: 1000 });
+  await click('assembled');
+  await q('viewport').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(300);
+  if (await q('dismiss').count()) await click('dismiss');
+  if (process.argv.includes('--shark-screenshot') || capture) {
+    await page.locator('.workgrid').screenshot({ path: path.join(shots, '06-haievamokki.png') });
+  }
+  await click('flat');
+  await click('stock-laser');
+  const mockIds = [];
+  for (const [i, board] of shark.evaluation.laser.entries()) {
+    await q('sheet').selectOption(String(i));
+    assert.deepEqual([board.width, board.height], [200, 150]);
+    mockIds.push(
+      ...(await page.locator('[data-part]').evaluateAll((nodes) => nodes.map((n) => n.dataset.part))),
+    );
+  }
+  for (const id of ['P1-A', 'P2-A', 'P1-B', 'P2-B', 'F1-B'])
+    assert.equal(mockIds.filter((v) => v === id).length, 1);
+  await click('toggleManual');
+  await q('P1-height').fill('32');
+  const manualFin = await post('apply', 'manual');
+  assert.equal(manualFin.design.silhouettes[0].height, 32);
+  await post('undo', 'undo');
+  await post('undo', 'undo');
+  await click('en');
+  await click('toggleSheets');
+  await q('food-0-count').fill('1');
+  await q('confirmed').check();
+  assert.equal((await post('saveSettings', 'settings', 422)).code, 'addSheet');
+  const locked = await post('fixedStock', 'settings');
+  assert.equal(locked.settings.food.count, 1);
+  assert.equal(locked.evaluation.issue.code, 'addSheet');
+  assert.equal((await post('permit', 'permit', 422)).code, 'addSheet');
+  await click('toggleSheets');
+  await click('food-small');
+  assert.equal(await q('food-0-count').inputValue(), '6');
+  await post('saveSettings', 'settings');
+  await q('request').fill('Study fit');
+  const study = await post('revise', 'turn');
+  assert.ok(study.proposal.study);
+  assert.ok(study.proposal.evaluation.issue);
+  assert.equal(await q('accept').count(), 0);
+  assert.deepEqual(study.design, approved);
+  await post('discardIdea', 'discard');
   const current = await get();
+
   const api = async (route, payload) => {
     const response = await fetch(base + '/api/' + route, {
       method: 'POST',

@@ -328,3 +328,172 @@ test('experimental silhouettes keep mirrored gables, supported roofs and stable 
     'profileError',
   );
 });
+
+test('two separate shark fins, their braces and a three-piece fountain survive nesting and export', () => {
+  const design = load('shark-fountain').design,
+    ev = evaluate(design, s);
+  const byId = (id) => ev.parts.find((p) => p.id === id);
+  assert.deepEqual([ev.parts.length, ev.food.length, ev.laser.length], [13, 6, 2]);
+  assert.equal(byId('F1-B').integral, 'P3');
+  assert.equal(byId('F1-B').h, 54);
+  assert.equal(byId('P1-A').w, 56);
+  assert.equal(byId('P2-A').w, 50);
+  assert.deepEqual(ev.parts, evaluate(design, { ...s, minT: 4, maxT: 10, mockT: 4 }).parts);
+  assert.ok(ev.food.every((sh) => sh.width === 200 && sh.height === 150));
+  for (const sheet of ev.laser)
+    for (const mode of ['line', 'fill']) {
+      const xml = fabrication(sheet, ev.parts, { ...s, mode });
+      const cuts = paths(group(xml, 'CUT')),
+        marks = paths(group(xml, 'ENGRAVE')).map(coords);
+      assert.equal(cuts.length, sheet.items.length);
+      assert.deepEqual([...new Set(xml.match(/#[\da-f]{6}/gi))].sort(), [s.cut, s.engrave].sort());
+      for (const id of ['P1-A', 'P2-A', 'P1-B', 'P2-B', 'F1-B']) {
+        if (!sheet.items.some((it) => it.id === id)) continue;
+        const p = byId(id),
+          item = sheet.items.find((it) => it.id === id),
+          placed = (a) => placePoints(a, p, item, s.scale).map((pt) => pt.map(round));
+        assert.ok(
+          cuts.some(
+            (c) => c.endsWith(' Z') && JSON.stringify(coords(c)) === JSON.stringify(placed(p.outline)),
+          ),
+        );
+        for (const line of p.lines)
+          assert.ok(
+            marks.some(
+              (m) => JSON.stringify(m) === JSON.stringify(placed(mode === 'fill' ? ribbon(line) : line)),
+            ),
+          );
+      }
+    }
+  for (const t of [s.minT, s.maxT, s.mockT / s.scale]) {
+    const ts = ev.parts.map((_, i) => (i % 2 ? t : s.maxT));
+    const roof = byId('R2'),
+      pt = world(design, roof, [0, 0], ts, true);
+    const surface = (x) => pt[1] + roof.facet.slope * (x - pt[0]);
+    for (const id of ['P1-A', 'P1-B', 'P2-A', 'P2-B']) {
+      const p = byId(id);
+      const points = p.outline.flatMap((v) => [
+        world(design, p, v, ts, false),
+        world(design, p, v, ts, true),
+      ]);
+      assert.ok(
+        points.every(([x, y]) => y >= surface(x) - 1e-7),
+        'part above roof ' + id,
+      );
+      assert.ok(points.filter(([x, y]) => Math.abs(y - surface(x)) < 1e-7).length >= 2, 'bearing edge ' + id);
+    }
+  }
+  const es = ev.parts.flatMap((p) =>
+    p.outline.map((q) =>
+      world(
+        design,
+        p,
+        q,
+        ev.parts.map(() => 7),
+      ),
+    ),
+  );
+  assert.ok(es.every((v) => v.every(Number.isFinite)));
+  const files = unzipSync(packet({ design, settings: ready, lang: 'fi', revision: 2 }));
+  for (const id of ['P1-A', 'P1-B', 'P2-A', 'P2-B', 'F1-B']) {
+    assert.ok(strFromU8(files['osaluettelo.txt']).includes(id));
+    assert.ok(decode(files['leivontakaavat.pdf']).includes(id));
+    assert.ok(decode(files['kokoaminen.pdf']).includes(id));
+  }
+  assert.ok(strFromU8(files['osaluettelo.txt']).includes('Suuri hainevä'));
+  issue(() => evaluate(design, { ...s, food: { ...s.food, count: 1 } }), 'addSheet');
+  const overlap = structuredClone(design);
+  overlap.silhouettes[1].z = -40;
+  issue(() => evaluate(overlap, s), 'formClash');
+  const edge = structuredClone(design);
+  edge.silhouettes[0].x = 100;
+  issue(() => evaluate(edge, s), 'formEdge');
+  const clashing = structuredClone(design);
+  clashing.forms[0].x = 0;
+  issue(() => evaluate(clashing, s), 'formClash');
+});
+
+test('open pavilions, stacked volumes and a hollow roof chimney have real stable parts', () => {
+  const shell = {
+    id: 'F1',
+    on: 'ground',
+    x: 0,
+    z: 0,
+    width: 116,
+    depth: 90,
+    height: 60,
+    walls: 'openLeft',
+    lid: true,
+    detail: 'bricks',
+  };
+  const top = {
+    id: 'F2',
+    on: 'F1-C',
+    x: 0,
+    z: 0,
+    width: 54,
+    depth: 40,
+    height: 30,
+    walls: 'closed',
+    lid: false,
+    detail: 'vents',
+  };
+  const free = { ...d, base: 'free', forms: [shell, top] };
+  const ev = evaluate(free, s);
+  assert.equal(ev.parts.length, 8);
+  assert.ok(ev.parts.every((p) => p.frame));
+  assert.equal(ev.parts.find((p) => p.id === 'F2-F').frame.carry[0].idx, 3);
+  assert.ok(
+    unzipSync(packet({ design: free, settings: ready, lang: 'en', revision: 2 }))[
+      'architectural-drawings-A3.pdf'
+    ].length > 1000,
+  );
+  const chimney = { ...d, forms: [{ ...top, id: 'F1', on: 'R2', width: 38, height: 46 }] };
+  const check = evaluate(chimney, s);
+  assert.equal(check.parts.length, 10);
+  const end = check.parts.find((p) => p.id === 'F1-F');
+  assert.notEqual(end.outline[2][1], end.outline[3][1]);
+  assert.deepEqual(check.parts, evaluate(chimney, { ...s, minT: 4, maxT: 10 }).parts);
+});
+
+test('fixed stock can prompt an explicit fitted compromise retaining each fin', async () => {
+  const { fittingAlternative } = await import('../src/layout.js');
+  const current = load('shark-fountain').design,
+    stock = { ...s, food: { ...s.food, width: 315, height: 230, margin: 7, count: 1 } };
+  const candidate = fittingAlternative(current, stock);
+  assert.equal(candidate.foodSheets, 1);
+  assert.equal(candidate.partCount, 13);
+  assert.ok(candidate.design.width < current.width);
+  assert.deepEqual(candidate.design.silhouettes, current.silhouettes);
+  assert.deepEqual(candidate.design.forms, current.forms);
+  assert.equal(current.width, 122);
+  assert.equal(stock.food.count, 1);
+});
+
+test('a stack has hard individual bounds and a printable assignment for each physical board', async () => {
+  const { fittingAlternative } = await import('../src/layout.js'),
+    design = load('shark-fountain').design;
+  const ev = evaluate(design, s),
+    zip = unzipSync(packet({ design, settings: ready, lang: 'en', revision: 4 }));
+  const map = decode(zip['dough-board-map.pdf']);
+  assert.equal((map.match(/\/Type \/Page\b/g) || []).length, ev.food.length);
+  for (const [i, sheet] of ev.food.entries()) {
+    assert.ok(
+      strFromU8(zip['parts.txt']).includes(
+        'Sheet ' + (i + 1) + ' · 200 × 150 mm · ' + sheet.items.map((it) => it.id).join(', '),
+      ),
+    );
+    assert.ok(
+      sheet.items.every((it) =>
+        it.poly.every(([x, y]) => x >= 5 && x <= 195.000001 && y >= 5 && y <= 145.000001),
+      ),
+    );
+  }
+  issue(() => evaluate(design, { ...s, food: { ...s.food, margin: 7, count: 24 } }), 'stockSmall');
+  const limited = { ...s, food: { ...s.food, count: 5 } };
+  issue(() => evaluate(design, limited), 'addSheet');
+  const trial = fittingAlternative(design, limited);
+  assert.equal(trial.foodSheets, 5);
+  assert.equal(trial.partCount, 13);
+  assert.deepEqual(trial.design.silhouettes, design.silhouettes);
+});

@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFile, mkdir, writeFile, rename, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { evaluate } from './layout.js';
+import { evaluate, preview, validateSettings, fittingAlternative } from './layout.js';
 import { dimensions, fail, Issue, profileOf } from './geometry.js';
 import { inspect } from './inspector.js';
 import { packet } from './export.js';
@@ -14,6 +14,7 @@ const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
 const sample = await json(path.join(root, 'examples/house.json')),
   stock = await json(path.join(root, 'examples/stock.json'));
 const archived = await json(path.join(root, 'examples/star-radar.json'));
+const shark = await json(path.join(root, 'examples/shark-fountain.json'));
 const bi = (k) => ({ fi: t('fi', k), en: t('en', k) });
 const initial = () => ({
   house: randomUUID(),
@@ -66,7 +67,13 @@ const staticFiles = {
   '/app.js': ['public/app.js', 'text/javascript'],
   '/model.js': ['public/model.js', 'text/javascript'],
   '/strings.js': ['src/strings.js', 'text/javascript'],
+  '/issue.js': ['src/issue.js', 'text/javascript'],
+  '/forms.js': ['src/forms.js', 'text/javascript'],
   '/geometry.js': ['src/geometry.js', 'text/javascript'],
+  '/node_modules/three/src/extras/lib/earcut.js': [
+    'node_modules/three/src/extras/lib/earcut.js',
+    'text/javascript',
+  ],
   '/views.js': ['src/views.js', 'text/javascript'],
   '/layout.js': ['src/layout.js', 'text/javascript'],
   '/three.module.js': ['node_modules/three/build/three.module.js', 'text/javascript'],
@@ -74,6 +81,32 @@ const staticFiles = {
   '/example.png': ['examples/sketch.png', 'image/png'],
   '/icon.svg': ['public/icon.svg', 'image/svg+xml'],
 };
+// Counts and plate assignments belong to the nester. Drop unsolicited
+// estimates from model copy before displaying it beside the measured results.
+export function designVerdict(verdict, aside) {
+  const accounting =
+    /(?:taikinalev|piparkakkulev|mallilev|dough sheets?|mock-up sheets?|first sheet|second sheet|third sheet|ensimmäiselle tulevat|toiselle tulevat|kolmannelle tulevat|use the first for|yhteensä [\d]+ pal|[\d]+ pieces in (?:all|total))/i;
+  return Object.fromEntries(
+    ['fi', 'en'].map((lang) => {
+      const sentences = verdict[lang].match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [];
+      const line = aside?.[lang];
+      const playful =
+        typeof line === 'string' && line.length <= 240 && !accounting.test(line) ? line.trim() : '';
+      return [
+        lang,
+        [
+          playful,
+          sentences
+            .filter((s) => !accounting.test(s))
+            .join('')
+            .trim(),
+        ]
+          .filter(Boolean)
+          .join(' ') || t(lang, 'designReady'),
+      ];
+    }),
+  );
+}
 function changes(from, to) {
   const before = new Map(from.parts.map((p) => [p.id, p]));
   return {
@@ -86,9 +119,12 @@ function changes(from, to) {
     added: to.parts.filter((p) => !before.has(p.id)).map((p) => p.id),
     removed: from.parts.filter((p) => !to.parts.some((q) => q.id === p.id)).map((p) => p.id),
     profile: JSON.stringify(from.parts[0].outline) !== JSON.stringify(to.parts[0].outline),
+    outside: from.structure.outside.some((v, i) => Math.abs(v - to.structure.outside[i]) > 0.001)
+      ? [from.structure.outside, to.structure.outside]
+      : null,
     count: [from.parts.length, to.parts.length],
-    food: [from.food.length, to.food.length],
-    laser: [from.laser.length, to.laser.length],
+    food: [from.food.length || null, to.food.length || null],
+    laser: [from.laser.length || null, to.laser.length || null],
   };
 }
 export async function makeServer({
@@ -117,7 +153,8 @@ export async function makeServer({
             features: state.pending.features,
             assumptions: state.pending.assumptions,
             verdict: state.pending.verdict,
-            evaluation: evaluate(state.pending.design, state.settings),
+            evaluation: preview(state.pending.design, state.settings),
+            study: state.pending.study,
             delta: state.pending.delta,
           }
         : null,
@@ -125,7 +162,8 @@ export async function makeServer({
       revision: c.revision,
       design: c.design,
       settings: state.settings,
-      image: c.image ? '/api/sketch?v=' + c.house : '/example.png',
+      demoBoards: { food: stock.food, laser: stock.laser },
+      image: (state.pending ?? c).image ? '/api/sketch?v=' + (state.pending ?? c).house : '/example.png',
       title: c.title,
       features: c.features,
       assumptions: c.assumptions,
@@ -140,7 +178,7 @@ export async function makeServer({
           delta,
           revision,
         })),
-      evaluation: evaluate(c.design, state.settings),
+      evaluation: preview(c.design, state.settings),
     };
   };
   const save = async (next) => {
@@ -152,7 +190,7 @@ export async function makeServer({
   };
   let busy = false;
   async function commit(rec) {
-    const from = evaluate(current().design, state.settings),
+    const from = preview(current().design, state.settings),
       to = evaluate(rec.design, state.settings);
     rec.delta = changes(from, to);
     rec.revision = state.lastRevision + 1;
@@ -187,8 +225,12 @@ export async function makeServer({
     try {
       if (req.method === 'GET') {
         if (url === '/api/state') return send(200, expose());
-        if (url === '/api/sketch' && current().image)
-          return send(200, await readFile(path.join(data, current().house, 'sketch.png')), 'image/png');
+        if (url === '/api/sketch' && (state.pending ?? current()).image)
+          return send(
+            200,
+            await readFile(path.join(data, (state.pending ?? current()).house, 'sketch.png')),
+            'image/png',
+          );
         if (url === '/api/download' && state.permit?.seq === state.seq) {
           res.setHeader('Content-Disposition', 'attachment; filename="' + state.permit.name + '"');
           return send(200, await readFile(path.join(output, state.permit.name)), 'application/zip');
@@ -220,22 +262,37 @@ export async function makeServer({
         const b = await body(req);
         if (b.seq !== state.seq) fail('stale');
         if (!['fi', 'en'].includes(b.lang)) fail('invalid');
-        if (state.pending && !['/api/surprise', '/api/accept', '/api/discard'].includes(url))
+        if (
+          state.pending &&
+          !['/api/surprise', '/api/accept', '/api/discard', '/api/turn', '/api/settings'].includes(url)
+        )
           fail('chooseIdea');
         if (url === '/api/accept') {
           if (!state.pending) fail('stale');
+          if (state.pending.study) fail('studyOnly');
           await commit(state.pending);
         } else if (url === '/api/discard') {
           await save({ ...state, pending: null });
         } else if (url === '/api/settings') {
-          evaluate(current().design, b.settings);
-          await save({ ...state, settings: b.settings });
+          validateSettings(b.settings);
+          if (b.fixedStock !== true) evaluate(current().design, b.settings);
+          let pending = state.pending;
+          if (pending) {
+            const candidate = preview(pending.design, b.settings);
+            pending = {
+              ...pending,
+              study: candidate.issue ?? null,
+              delta: changes(preview(current().design, b.settings), candidate),
+            };
+          }
+          await save({ ...state, settings: b.settings, pending });
         } else if (url === '/api/undo') {
           if (state.history.length < 2) fail('noUndo');
-          evaluate(state.history.at(-2).design, state.settings);
+          preview(state.history.at(-2).design, state.settings);
           await save({ ...state, history: state.history.slice(0, -1) });
         } else if (url === '/api/example') {
           const rec = { ...initial(), event: 'localExample' };
+          if (b.variant === 'shark-fountain') Object.assign(rec, shark, { request: bi('sharkArchive') });
           if (b.variant === 'star-radar') {
             Object.assign(rec, archived, {
               features: bi('radarFeatures'),
@@ -298,7 +355,7 @@ export async function makeServer({
             (typeof b.request !== 'string' || !b.request.trim() || b.request.length > 1500)
           )
             fail('empty');
-          const c = current(),
+          const c = (!fresh && state.pending) || current(),
             house = fresh ? randomUUID() : c.house,
             dir = path.join(data, house);
           const previousSketch = c.image
@@ -316,7 +373,11 @@ export async function makeServer({
           if (bytes) await writeFile(image, bytes, { mode: 0o600 });
           let proposed;
           try {
-            proposed = await inspector({
+            // Fixed stock can make the current size impossible. In that case the
+            // inspector may negotiate a different size as a reviewable proposal.
+            const stockIssue = (issue) => ['stockSmall', 'addSheet'].includes(issue?.code);
+            let stockTradeoff = stockIssue(preview(c.design, state.settings).issue);
+            const context = {
               dir,
               threadId,
               image: bytes ? image : null,
@@ -326,8 +387,65 @@ export async function makeServer({
               request: fresh ? t(b.lang, 'interpret') : surprise ? t(b.lang, 'surprise') : b.request,
               surprise,
               previous: state.ideas?.[house] || [],
+              resizeExample: stockTradeoff ? fittingAlternative(c.design, state.settings) : null,
               allowResize: !surprise && b.allowResize === true,
-            });
+              stockTradeoff,
+            };
+            proposed = await inspector(context);
+            const structureKey = (design) =>
+              JSON.stringify([
+                design.base ?? 'cottage',
+                (design.forms ?? []).map((f) => [
+                  f.id,
+                  f.on,
+                  f.x,
+                  f.z,
+                  f.width,
+                  f.depth,
+                  f.height,
+                  f.walls,
+                  f.lid,
+                ]),
+                design.silhouettes ?? [],
+              ]);
+            const validatePhysical = (candidate) => {
+              evaluate(candidate, state.settings);
+              if (surprise && structureKey(candidate) === structureKey(c.design)) fail('ideaError');
+            };
+            let study = null;
+            const seenIssues = new Set();
+            for (let attempt = 0; ; attempt++) {
+              try {
+                validatePhysical(proposed.proposal.design);
+                break;
+              } catch (err) {
+                if (!(err instanceof Issue)) throw err;
+                const signature = JSON.stringify([err.code, err.args]);
+                if (attempt >= 2 || seenIssues.has(signature)) {
+                  if (err.code === 'ideaError') throw err;
+                  const draft = preview(proposed.proposal.design, state.settings);
+                  if (!draft.issue) throw err;
+                  study = draft.issue;
+                  break;
+                }
+                seenIssues.add(signature);
+                stockTradeoff ||= stockIssue(err);
+                const rejected = proposed.proposal.design;
+                proposed = await inspector({
+                  ...context,
+                  stockTradeoff,
+                  resizeExample: stockTradeoff ? fittingAlternative(rejected, state.settings) : null,
+                  threadId: proposed.threadId,
+                  image: null,
+                  request:
+                    context.request +
+                    '\nThe deterministic desk rejected the last draft: ' +
+                    t('en', err.code, err.args) +
+                    '. Repair this specific issue on the same thread. Preserve the requested physical features, measured stock, and all independent parts. Prior draft: ' +
+                    JSON.stringify(rejected),
+                });
+              }
+            }
             const p = proposed.proposal;
             for (const k of ['features', 'assumptions', 'verdict'])
               if (
@@ -337,35 +455,45 @@ export async function makeServer({
               )
                 fail('badDesign');
             if (
-              ((surprise || b.allowResize !== true) && dimensions.some((k) => p.design[k] !== c.design[k])) ||
+              (!stockTradeoff &&
+                (surprise || b.allowResize !== true) &&
+                dimensions.some((k) => p.design[k] !== c.design[k])) ||
               (b.allowHole !== true && p.design.opening && !c.design.opening) ||
               (surprise && p.design.opening !== c.design.opening)
             )
               fail('resizeError');
             const rec = {
               title: p.title,
+              study,
               house,
               image: fresh || c.image,
               threadId: proposed.threadId,
               design: p.design,
               features: p.features,
               assumptions: p.assumptions,
-              verdict: p.verdict,
+              verdict: designVerdict(p.verdict, p.aside),
               event: 'codex',
               request: fresh ? null : surprise ? bi('surprise') : b.request,
             };
             const changedProfile =
-              JSON.stringify(profileOf(c.design)) !== JSON.stringify(profileOf(p.design));
-            if (surprise || (!fresh && changedProfile)) {
-              if (surprise && (!changedProfile || !['ladder', 'comet', 'sleepy'].includes(p.design.secret)))
-                fail('ideaError');
+              JSON.stringify(profileOf(c.design)) !== JSON.stringify(profileOf(p.design)) ||
+              structureKey(c.design) !== structureKey(p.design);
+            if (
+              study ||
+              surprise ||
+              dimensions.some((k) => p.design[k] !== c.design[k]) ||
+              (!fresh && (state.pending || changedProfile))
+            ) {
               if (
                 !['fi', 'en'].every(
                   (l) => typeof p.title?.[l] === 'string' && p.title[l].trim() && p.title[l].length < 150,
                 )
               )
                 fail('badDesign');
-              rec.delta = changes(evaluate(c.design, state.settings), evaluate(p.design, state.settings));
+              rec.delta = changes(
+                preview(current().design, state.settings),
+                preview(p.design, state.settings),
+              );
               await save({
                 ...state,
                 pending: rec,
@@ -374,7 +502,13 @@ export async function makeServer({
                   ...state.ideas,
                   [house]: [
                     ...(state.ideas?.[house] || []),
-                    { title: p.title.en, roofline: profileOf(p.design) },
+                    {
+                      title: p.title.en,
+                      base: p.design.base,
+                      forms: p.design.forms,
+                      silhouettes: p.design.silhouettes,
+                      roofline: profileOf(p.design),
+                    },
                   ].slice(-4),
                 },
               });

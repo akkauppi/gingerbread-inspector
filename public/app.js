@@ -1,5 +1,6 @@
-import { t } from './strings.js';
+import { t, partName } from './strings.js';
 import { round, dimensions, motifs, roofProfiles, profileName, secrets } from './geometry.js';
+import { projectFaces } from './views.js';
 import { modelView, flatView } from './model.js';
 const app = document.querySelector('#app');
 let lang = localStorage.getItem('desk-language') === 'en' ? 'en' : 'fi',
@@ -104,16 +105,25 @@ const select = (id, key, values, val) =>
     .join('') +
   '</select></label>';
 let showProposal = true;
-function silhouette(ev) {
-  const g = ev.parts[0];
+function silhouette(ev, d) {
+  const faces = projectFaces(
+    d,
+    ev.parts,
+    ev.parts.map(() => state.settings.minT),
+    0.57,
+    0.35,
+  );
+  const points = faces.flatMap((f) => f.points),
+    xs = points.map((p) => p[0]),
+    ys = points.map((p) => p[1]);
+  const left = Math.min(...xs),
+    top = Math.min(...ys);
   return (
-    '<svg aria-hidden="true" viewBox="-4 -4 ' +
-    (g.w + 8) +
-    ' ' +
-    (g.h + 8) +
-    '"><polygon points="' +
-    g.outline.map((pt) => pt.join(',')).join(' ') +
-    '"/></svg>'
+    '<svg aria-hidden="true" viewBox="' +
+    [left - 3, top - 3, Math.max(...xs) - left + 6, Math.max(...ys) - top + 6].join(' ') +
+    '">' +
+    faces.map((f) => '<polygon points="' + f.points.map(([x, y]) => x + ',' + y).join(' ') + '"/>').join('') +
+    '</svg>'
   );
 }
 function pitchCard() {
@@ -125,7 +135,7 @@ function pitchCard() {
     '" aria-pressed="' +
     (proposed === showProposal) +
     '">' +
-    silhouette(ev) +
+    silhouette(ev, proposed ? p.design : state.design) +
     '<span>' +
     tr(proposed ? 'candidate' : 'compare') +
     '<small>' +
@@ -135,7 +145,7 @@ function pitchCard() {
     '</small></span></button>';
   return (
     '<section class="pitch"><span class="eyebrow">' +
-    h(tr('idea')) +
+    h(tr(p.study ? 'study' : 'idea')) +
     '</span><h3>' +
     h(bi(p.title)) +
     '</h3><p>' +
@@ -147,7 +157,7 @@ function pitchCard() {
     '</div>' +
     delta(p.delta) +
     '<div class="actions">' +
-    btn('accept', 'keepIdea', 'check', 'primary') +
+    (p.study ? '<p>' + h(tr('studyOnly')) + '</p>' : btn('accept', 'keepIdea', 'check', 'primary')) +
     btn('discardIdea', 'keepCurrent', '', 'minor') +
     btn('another', 'another', '', 'minor') +
     '</div></section>'
@@ -155,12 +165,15 @@ function pitchCard() {
 }
 function delta(change) {
   if (!change) return '';
-  const count = ([a, b]) => (a === b ? String(b) : a + ' → ' + b);
+  const count = ([a, b]) => (a === b ? String(b ?? '—') : (a ?? '—') + ' → ' + (b ?? '—'));
   return (
     '<small class="delta">' +
     (change.count ? h(tr('parts')) + ' ' + count(change.count) + '. ' : '') +
     (change.added?.length ? h(tr('added')) + ' ' + change.added.join(', ') + '. ' : '') +
     (change.removed?.length ? h(tr('removed')) + ' ' + change.removed.join(', ') + '. ' : '') +
+    (change.outside
+      ? h(tr('changedOutside')) + ' ' + dims(change.outside[0]) + ' → ' + dims(change.outside[1]) + '. '
+      : '') +
     (change.profile ? h(tr('newOutline')) + ' ' : '') +
     (change.parts.length
       ? h(tr('changeSizes')) +
@@ -196,6 +209,11 @@ function stockFields(k) {
       .map((b, i) => sizeRow(b, i + 1) + btn(k + '-remove-' + i, 'remove', '', 'minor'))
       .join('') +
     btn(k + '-add', 'addSize', '', 'minor') +
+    '<button id="' +
+    k +
+    '-small" class="minor">' +
+    h(tr('demoStack', { count: state.demoBoards[k].count, margin: state.demoBoards[k].margin })) +
+    '</button>' +
     '<div class="formgrid">' +
     num(k + '-margin', 'margin', a.margin) +
     num(k + '-gap', 'gap', a.gap) +
@@ -211,6 +229,8 @@ function settingsForm() {
     h(tr('units')) +
     '. ' +
     h(tr('sampleWarn')) +
+    ' ' +
+    h(tr('stockPolicy')) +
     '</p><div class="stockgrid">' +
     stockFields('food') +
     stockFields('laser') +
@@ -259,6 +279,20 @@ function settingsForm() {
     check('layersConfirmed', 'layersConfirmed', s.layersConfirmed) +
     '<div class="actions">' +
     btn('saveSettings', 'saveSettings', 'check', 'primary') +
+    (notice?.bad &&
+    [
+      'stockSmall',
+      'addSheet',
+      'bearing',
+      'detail',
+      'clearance',
+      'fragile',
+      'formEdge',
+      'formNarrow',
+      'profileWeb',
+    ].includes(notice.code)
+      ? btn('fixedStock', 'fixedStock', '', 'minor')
+      : '') +
     btn('discard', 'cancel', '', 'minor') +
     '</div></div>'
   );
@@ -287,6 +321,30 @@ function manualForm() {
       )
       .join('') +
     '</div>' +
+    [...(d.forms ?? []), ...(d.silhouettes ?? [])]
+      .map(
+        (item) =>
+          '<fieldset><legend>' +
+          h(item.id + ' · ' + (bi(item.name) || tr('editAddition'))) +
+          '</legend><div class="formgrid">' +
+          ['x', 'z', 'width', ...('depth' in item ? ['depth'] : []), 'height']
+            .map((k) =>
+              num(
+                item.id + '-' + k,
+                {
+                  x: 'positionX',
+                  z: 'positionZ',
+                  width: 'partWidth',
+                  depth: 'partDepth',
+                  height: 'partHeight',
+                }[k],
+                item[k],
+              ),
+            )
+            .join('') +
+          '</div></fieldset>',
+      )
+      .join('') +
     check('d-opening', 'opening', d.opening) +
     btn('apply', 'apply', 'check', 'primary') +
     '</div>'
@@ -316,23 +374,23 @@ function render() {
     <div class="sketchBody"><div class="sketchPaper"><img id="sketch-img" src="${h(sketchSrc)}" alt="${h(tr(sketchSrc === '/example.png' ? 'example' : 'ownSketch'))}"><span class="tape"></span><span class="photoCaption">${h(tr(sketchSrc === '/example.png' ? 'example' : 'ownSketch'))}</span></div>
     <div class="actions">${btn('submit', 'submit', 'upload', 'primary')}${btn('choose', 'choose', '', 'minor')}<input hidden type="file" id="upload" accept="image/png,image/jpeg,image/webp"></div>
     <small class="hint">${h(tr('imageHint'))} · ${h(tr('codexNote'))}</small></div>
-    <div class="chat"><div class="chatTitle">${ico('chat')}<h3>${h(tr('inspector'))}</h3></div><div class="log">${state.history.map((r) => `${r.request ? '<p class="userline"><b>' + h(tr('you')) + '</b> ' + h(bi(r.request)) + '</p>' : ''}<div class="minute"><span class="insignia">M</span><div><b>${h(tr('inspectorName'))}</b><p>${h(bi(r.verdict))}</p>${delta(r.delta)}</div></div>`).join('')}</div>
+    <div class="chat"><div class="chatTitle">${ico('chat')}<h3>${h(tr('inspector'))}</h3></div><div class="log">${state.history.map((r) => `${r.request ? '<p class="userline"><b>' + h(tr('you')) + '</b> ' + h(bi(r.request)) + '</p>' : ''}<div class="minute"><span class="insignia">M</span><div><b>${h(tr('inspectorName'))}</b><p>${h(bi(r.verdict))}</p>${r.delta ? '<details class="changeRecord"><summary>' + h(tr('changeRecord')) + '</summary>' + delta(r.delta) + '</details>' : ''}</div></div>`).join('')}</div>
     <div class="choices">${btn('snow', 'addSnow', 'snow', 'chip')}${btn('circuits', 'addCircuits', 'circuit', 'chip')}${btn('surprise', 'surprise', 'snow', 'chip surprise')}</div>
     <label class="sr" for="request">${h(tr('requestLabel'))}</label><textarea rows="2" maxlength="1500" id="request" placeholder="${h(tr('placeholder'))}">${h(request)}</textarea>
     <div class="actions">${btn('revise', 'request', 'chat', 'secondary')}${btn('undo', 'undo', 'undo', 'minor', state.canUndo ? '' : 'disabled')}</div>
     <details class="permissions"><summary>${h(tr('resize'))} / ${h(tr('opening'))}</summary>${check('allowResize', 'resize', allowResize)}${check('allowHole', 'allowHole', allowHole)}</details></div></article>
     <article class="card modelCard"><div class="cardHead"><h2>${h(tr('model'))}</h2><span class="folio">${h(tr('revision'))} ${mono(state.revision)}</span></div>
-    ${pitchCard()}<div class="viewTabs">${['assembled', 'exploded', 'flat'].map((v, i) => btn(v, v, ['cube', 'explode', 'flat'][i], 'tab', 'aria-pressed="' + (view === v) + '"')).join('')}</div>
+    ${pitchCard()}${ev.issue ? '<p class="fitIssue">' + h(tr(ev.issue.code, ev.issue.args)) + '</p>' : ''}<div class="viewTabs">${['assembled', 'exploded', 'flat'].map((v, i) => btn(v, v, ['cube', 'explode', 'flat'][i], 'tab', 'aria-pressed="' + (view === v) + '"')).join('')}</div>
     <div class="board"><div class="boardTag">PP–007 <span>/</span> R${mono(state.revision)}</div><span class="reg tl"></span><span class="reg tr"></span><span class="reg bl"></span><span class="reg br"></span>
-    <div id="viewport">${flat ? flatView(ev, s, kind, sheet, showCut, showMark) : ''}</div></div>
-    <div class="modelTools">${flat ? '<div class="actions">' + ['food', 'laser'].map((k) => btn('stock-' + k, k, '', 'tab', 'aria-pressed="' + (k === kind) + '"')).join('') + '<select id="sheet" aria-label="' + tr('sheet') + '">' + ev[kind].map((_, i) => '<option value="' + i + '" ' + (sheet === i ? 'selected' : '') + '>' + tr('sheet') + ' ' + (i + 1) + '</option>').join('') + '</select></div>' + check('showCut', 'cut', showCut) + check('showMark', 'engrave', showMark) : '<span>' + ico('orbit') + h(tr('orbit')) + '</span><button class="iconBtn" id="resetView" title="' + tr('resetView') + '" aria-label="' + tr('resetView') + '">' + ico('reset') + '</button>'}</div>
-    <div class="metrics"><div><span>${h(tr('parts'))}</span><b>${mono(ev.parts.length)}</b></div><div><span>${h(tr('foodStock'))}</span><b>${mono(ev.food.length)}</b></div><div><span>${h(tr('laserStock'))}</span><b>${mono(ev.laser.length)}</b></div></div>
+    <div id="viewport">${flat ? (ev[kind].length ? flatView(ev, s, kind, sheet, showCut, showMark) : '<p>' + h(tr('noLayout')) + '</p>') : ''}</div></div>
+    <div class="modelTools">${flat ? '<div class="actions">' + ['food', 'laser'].map((k) => btn('stock-' + k, k, '', 'tab', 'aria-pressed="' + (k === kind) + '"')).join('') + '<select id="sheet" aria-label="' + tr('sheet') + '">' + ev[kind].map((board, i) => '<option value="' + i + '" ' + (sheet === i ? 'selected' : '') + '>' + tr('sheet') + ' ' + (i + 1) + ' / ' + ev[kind].length + ' · ' + dims([board.width, board.height]) + '</option>').join('') + '</select></div>' + check('showCut', 'cut', showCut) + check('showMark', 'engrave', showMark) : '<span>' + ico('orbit') + h(tr('orbit')) + '</span><button class="iconBtn" id="resetView" title="' + tr('resetView') + '" aria-label="' + tr('resetView') + '">' + ico('reset') + '</button>'}</div>
+    <div class="metrics"><div><span>${h(tr('parts'))}</span><b>${mono(ev.parts.length)}</b></div><div><span>${h(tr('foodStock'))}</span><b>${ev.food.length ? mono(ev.food.length) : '—'}</b></div><div><span>${h(tr('laserStock'))}</span><b>${ev.laser.length ? mono(ev.laser.length) : '—'}</b></div></div>
     <div class="observations"><div><b>${h(tr('features'))}</b><p>${h(bi(displayed.features))}</p></div><div><b>${h(tr('assumptions'))}</b><p>${h(bi(displayed.assumptions))}</p></div></div>
-    <details class="modelDetails"><summary>${h(tr('modelInfo'))}</summary>${select('thickness', 'thickness', ['thin', 'nominal', 'thick', 'mixed', 'mock'], thickness)}<p>${h(bi(displayed.title))}</p><p>${h(tr('outside'))} · ${dims(ev.structure.low)} – ${dims(ev.structure.high)}</p><p>${h(tr('body'))} · ${dims(ev.structure.body)}</p><p>${h(tr('laser'))} · ${dims(ev.structure.mockOutside)}</p><p>${h(tr('tolerance'))} · ${h(tr('minOverhang'))} ${round(ev.structure.food.overhang)} mm. ${h(tr('fitNote'))}</p><table><thead><tr><th>ID</th><th>${tr('parts')}</th><th>${tr('flatDims')}</th></tr></thead><tbody>${ev.parts.map((p) => '<tr><td>' + p.id + '</td><td>' + tr(p.id) + '</td><td>' + dims([p.w, p.h]) + '</td></tr>').join('')}</tbody></table></details></article></section>
+    <details class="modelDetails"><summary>${h(tr('modelInfo'))}</summary>${select('thickness', 'thickness', ['thin', 'nominal', 'thick', 'mixed', 'mock'], thickness)}<p>${h(bi(displayed.title))}</p><p>${h(tr('outside'))} · ${dims(ev.structure.low)} – ${dims(ev.structure.high)}</p><p>${h(tr('body'))} · ${ev.structure.body ? dims(ev.structure.body) : '—'}</p><p>${h(tr('laser'))} · ${dims(ev.structure.mockOutside)}</p><p>${h(tr('tolerance'))} · ${h(tr('minOverhang'))} ${ev.structure.food.overhang == null ? '—' : round(ev.structure.food.overhang) + ' mm'}. ${h(tr('fitNote'))}</p><table><thead><tr><th>ID</th><th>${tr('parts')}</th><th>${tr('flatDims')}</th></tr></thead><tbody>${ev.parts.map((p) => '<tr><td>' + p.id + '</td><td>' + h(partName(lang, p)) + '</td><td>' + dims([p.w, p.h]) + '</td></tr>').join('')}</tbody></table></details></article></section>
     <section class="card drawer"><button id="toggleManual" aria-expanded="${manual}"><span>${ico('edit', 22)}<b>${h(tr('manual'))}</b></span>${ico('arrow')}</button>${manual ? manualForm() : ''}</section>
     <section class="card drawer"><button id="toggleSheets" aria-expanded="${drawer}"><span>${ico('ruler', 22)}<b>${h(tr('sheets'))}</b><small>${badge()}</small></span>${ico('arrow')}</button>${drawer ? settingsForm() : ''}</section>
     <section class="permit"><div class="permitSeal">${ico('stamp', 36)}</div><div><h2>${h(tr('permitTitle'))}</h2><p>${h(tr('permitHint'))}</p>${check('guide', 'icing', guide)}</div><div>${btn('permit', 'permit', 'stamp', 'red')}${download ? '<a class="download" href="/api/download" download>' + ico('download') + h(tr('download')) + '</a>' : ''}</div></section>
-    <footer><span>${h(tr('office'))} · PP–007</span><div class="actions">${btn('example', 'chooseExample', '', 'minor')}${btn('archive', 'archive', '', 'minor')}</div></footer></div>
+    <footer><span>${h(tr('office'))} · PP–007</span><div class="actions">${btn('example', 'chooseExample', '', 'minor')}${btn('archive', 'archive', '', 'minor')}${btn('sharkArchive', 'sharkArchive', '', 'minor')}</div></footer></div>
     <div id="notice" role="status" aria-live="polite" class="${message || working ? 'visible ' : ''}${notice?.bad ? 'bad' : ''}">${h(working ? tr(working) : message)}${message && !working ? '<button id="dismiss" aria-label="' + h(tr('close')) + '">×</button>' : ''}</div>`;
   if (!flat)
     dispose = modelView(
@@ -376,7 +434,7 @@ async function action(route, payload, success) {
     if (state.proposal) showProposal = true;
     download = result.download || '';
     settingsDraft = structuredClone(state.settings);
-    designDraft = { ...state.design };
+    designDraft = structuredClone(state.design);
     dirty = false;
     if (['turn', 'manual', 'example'].includes(route)) {
       selected = null;
@@ -512,6 +570,10 @@ function bind() {
     'archive',
     clean(() => action('example', { variant: 'star-radar' }, 'localExample')),
   );
+  click(
+    'sharkArchive',
+    clean(() => action('example', { variant: 'shark-fountain' }, 'localExample')),
+  );
   click('toggleManual', () => {
     manual = !manual;
     render();
@@ -548,6 +610,12 @@ function bind() {
       render();
     });
   if (manual) {
+    for (const item of [...(designDraft.forms ?? []), ...(designDraft.silhouettes ?? [])])
+      for (const k of ['x', 'z', 'width', 'depth', 'height'])
+        if (el(item.id + '-' + k))
+          el(item.id + '-' + k).oninput = (e) => {
+            item[k] = e.target.valueAsNumber;
+          };
     el('d-profile').onchange = (e) => {
       designDraft.roofline = structuredClone(roofProfiles[e.target.value] ?? state.design.roofline);
     };
@@ -597,6 +665,13 @@ function bind() {
             render();
           });
       });
+      click(k + '-small', () => {
+        const { width, height, count, margin } = state.demoBoards[k];
+        Object.assign(a, { width, height, count, margin });
+        settingsDraft.confirmed = false;
+        dirty = true;
+        render();
+      });
       click(k + '-add', () => {
         a.extra ??= [];
         if (a.extra.length < 4) a.extra.push({ width: a.width, height: a.height, count: 1 });
@@ -612,6 +687,9 @@ function bind() {
       field(['cut', 'engrave'].includes(key) ? key + 'Color' : key, settingsDraft, key, 'layersConfirmed');
     for (const key of ['confirmed', 'layersConfirmed', 'projectName', 'drawnBy'])
       field(key, settingsDraft, key);
+    click('fixedStock', () =>
+      action('settings', { settings: settingsDraft, fixedStock: true }, 'settingsSaved'),
+    );
     click('saveSettings', () => action('settings', { settings: settingsDraft }, 'settingsSaved'));
     click('discard', () => {
       settingsDraft = structuredClone(state.settings);
@@ -630,7 +708,7 @@ try {
   if (!res.ok) throw Error();
   state = await res.json();
   settingsDraft = structuredClone(state.settings);
-  designDraft = { ...state.design };
+  designDraft = structuredClone(state.design);
   render();
 } catch (e) {
   app.textContent = tr('invalid');
