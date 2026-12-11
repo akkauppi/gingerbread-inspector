@@ -1,0 +1,25 @@
+cff-version: "1.2.0"
+message: "If you use the Gingerbread Planning Office in a workshop, publication or teaching material, you can cite this version."
+type: software
+title: "Piparkakkutarkastamo / Gingerbread Planning Office"
+authors:
+  - family-names: Kauppi
+    given-names: Antti
+    website: "https://github.com/akkauppi"
+version: "0.1.0"
+license: MIT
+repository-code: "https://github.com/akkauppi/gingerbread-inspector"
+abstract: >-
+  A Finnish and English workshop for turning a paper sketch into a buildable
+  gingerbread house. A versioned design drives 3D assembly previews, independent
+  stock layouts for dough and mock-ups, printable templates, architectural drawings
+  and two-layer SVGs. Archived examples and manual editing run locally. An optional
+  Codex inspector interprets sketches and proposes revisions.
+keywords:
+  - gingerbread architecture
+  - parametric design
+  - digital fabrication
+  - maker education
+  - printable templates
+  - laser cutting
+  - LightBurn

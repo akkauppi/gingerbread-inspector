@@ -1,9 +1,37 @@
 {
   "name": "gingerbread-planning-office",
   "version": "0.1.0",
+  "description": "A Finnish and English gingerbread house workshop with sketch-guided design, 3D assembly, actual-size baking templates and LightBurn-ready SVGs.",
+  "author": {
+    "name": "Antti Kauppi",
+    "url": "https://github.com/akkauppi"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/akkauppi/gingerbread-inspector.git"
+  },
+  "homepage": "https://github.com/akkauppi/gingerbread-inspector#readme",
+  "bugs": {
+    "url": "https://github.com/akkauppi/gingerbread-inspector/issues"
+  },
+  "keywords": [
+    "gingerbread",
+    "parametric-design",
+    "digital-fabrication",
+    "architecture",
+    "maker-education",
+    "laser-cutting",
+    "lightburn",
+    "threejs",
+    "openai-codex",
+    "pdf-generation",
+    "svg",
+    "nodejs",
+    "finnish"
+  ],
   "private": true,
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "node": ">=22.12.0"
   },

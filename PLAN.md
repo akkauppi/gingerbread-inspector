@@ -13,7 +13,7 @@ The first idea was a miniature CAD dashboard. At ages seven and ten the useful q
 
 ## Release decision
 
-Keep the workshop local. Propose MIT for owner approval before adding a license grant or publishing.
+The workshop runs on localhost. The public source, examples and documentation are available under the [MIT License](LICENSE).
 
 ## Rehearsal refinements
 

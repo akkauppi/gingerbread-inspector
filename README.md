@@ -2,7 +2,24 @@
 
 A Finnish elf permit desk for a paper sketch, two young architects and one adult with a ruler. Give Crumb a peculiar brief and a real limit, such as two fins on the roof and a stack of small dough boards on the table. She can draw individual pieces, combine several details in one outline, or replace the cottage with a different building. The desk checks her sums. The workshop runs on localhost. The example, hand editing, 3D views and exports work offline after installation. Sketch interpretation and free-form chat use Codex.
 
-## File PP–007 · The robot bakery
+**Try it without an account.** Download the shark-fin cottage’s example permit and open the PDFs, or browse the illustrated workshop below. The example uses synthetic artwork and 200 × 150 mm demo boards. [Example permit ZIP](https://github.com/akkauppi/gingerbread-inspector/releases/download/v0.1.0/shark-fin-cottage-en.zip) · [Suomenkielinen lupapaketti](https://github.com/akkauppi/gingerbread-inspector/releases/download/v0.1.0/haievamokki-fi.zip) · [Workshop in pictures](#workshop-in-pictures)
+
+## Open the counter
+
+Use Node.js 22.12+ on Linux, macOS or WSL2.
+
+```sh
+git clone https://github.com/akkauppi/gingerbread-inspector.git
+cd gingerbread-inspector
+npm ci
+npm start
+```
+
+Open **[http://127.0.0.1:4377](http://127.0.0.1:4377)**. For the live inspector, sign in with `npx codex login` on this machine. Only the server invokes the [official Codex TypeScript SDK](https://developers.openai.com/codex/sdk/). A submitted sketch and the design request go to the Codex service. The UI starts in Finnish and remembers FI / EN locally.
+
+**Suomeksi.** Aja `npm ci` ja `npm start`. Avaa yllä oleva osoite, valitse luonnos ja paina **Lähetä luonnos**. Kirjoita muutostoive tai valitse kattokuvio. **Yllätä minut** pyytää tarkastajalta uuden rakennusidean, jota voi verrata nykyiseen taloon. Ilman Codexia voit avata sivun alareunasta **Haievämökin ja suihkulähteen** tai **Tähtitutkan**, aloittaa esimerkkitalosta tai valita oman kuvan, avata **Muokkaa käsin** ja hyväksyä oman tulkintasi. Aikuinen täyttää kohdan **Levyt ja mitat**. **Myönnä paistolupa** lataa ZIP-paketin ja tallentaa sen myös kansioon `output/`.
+
+## Workshop in pictures
 
 **1. Submit the sketch.** Inspector Crumb picks out the robot eyes, shingle rows and side windows. The minutes record what came from the drawing and what the inspector assumed about the back.
 
@@ -30,19 +47,6 @@ A Finnish elf permit desk for a paper sketch, two young architects and one adult
 
 The workshop screenshots use the synthetic sketch and example measurements. The shark and fountain geometry comes from an account-backed Codex turn. The two archived examples have edited bilingual dialogue. The architectural image is a rendered permit PDF.
 
-## Open the counter
-
-Use Node.js 22.12+ on Linux, macOS or WSL2. From the project directory:
-
-```sh
-npm ci
-npm start
-```
-
-Open **[http://127.0.0.1:4377](http://127.0.0.1:4377)**. For the live inspector, sign in with `npx codex login` on this machine. Only the server invokes the [official Codex TypeScript SDK](https://developers.openai.com/codex/sdk/). A submitted sketch and the design request go to the Codex service. The UI starts in Finnish and remembers FI / EN locally.
-
-**Suomeksi.** Aja `npm ci` ja `npm start`. Avaa yllä oleva osoite, valitse luonnos ja paina **Lähetä luonnos**. Kirjoita muutostoive tai valitse kattokuvio. **Yllätä minut** pyytää tarkastajalta uuden rakennusidean, jota voi verrata nykyiseen taloon. Ilman Codexia voit avata sivun alareunasta **Haievämökin ja suihkulähteen** tai **Tähtitutkan**, aloittaa esimerkkitalosta tai valita oman kuvan, avata **Muokkaa käsin** ja hyväksyä oman tulkintasi. Aikuinen täyttää kohdan **Levyt ja mitat**. **Myönnä paistolupa** lataa ZIP-paketin ja tallentaa sen myös kansioon `output/`.
-
 ## At the workbench
 
 - **Stock and compromises.** The measured sheet count is binding. When the current house exceeds it, save the measurements with *Keep these measurements and revise the design*. Ask Crumb what can change. A different house size comes back for your approval. With only five small dough boards, a tested alternative takes the shark cottage from 122 × 146 mm to 110 × 131 mm in plan and keeps the fins and fountain at their original sizes. A drawable idea that still fails a fit check stays on the desk as a study.
@@ -64,4 +68,6 @@ npm run test:browser -- --live  # Actual upload, resumed chat, recovery and down
 
 The versioned [example house](examples/house.json), [stock settings](examples/stock.json) and [synthetic sketch](examples/sketch.png) are the starting case. The [archived Star Radar case](examples/star-radar.json) preserves the live inspector’s design and bilingual pitch. Open the [shark and fountain case](examples/shark-fountain.json) to see independent braced panels and a crest cut integrally into an existing wall. Designs can use ground wings, open pavilions, stacked rooms, or hollow chimneys on a pitched roof. Forms and profiles share fixed butt joints, the calibrated detail checks and the measured stock. Nesting tries several deterministic orders and allowed rotations. A failed search reports the affected piece and a stock adjustment. Local checks cover the files and browser flow. Real LightBurn import, actual-size printer output and physical mock-up fit still need a workshop check.
 
-[Implementation plan and design iterations](PLAN.md) · **Proposed license:** [MIT](https://opensource.org/license/mit), pending the owner's approval.
+## License and citation
+
+Released under the MIT License. You can use, adapt and redistribute the project, including commercially, with the copyright and permission notice. [License](LICENSE) · [Cite this software](CITATION.cff) · [Implementation plan and design iterations](PLAN.md)
