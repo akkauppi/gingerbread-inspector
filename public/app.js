@@ -175,11 +175,25 @@ function pitchCard() {
     '</div></section>'
   );
 }
+function placementText(p) {
+  const on = p.on === 'ground' ? tr('ground') : p.on;
+  if (p.size)
+    return (
+      p.id + ' · ' + tr(p.size.length === 3 ? 'formDimensions' : 'flatDims') + ' ' + dims(p.size) + ' · ' + on
+    );
+  if (p.wasOn) return p.id + ' · ' + (p.wasOn === 'ground' ? tr('ground') : p.wasOn) + ' → ' + on;
+  const moves = [];
+  if (p.dx) moves.push(tr(p.dx > 0 ? 'moveRight' : 'moveLeft', { mm: dims([Math.abs(p.dx)]) }));
+  if (p.dz) moves.push(tr(p.dz > 0 ? 'moveForward' : 'moveBack', { mm: dims([Math.abs(p.dz)]) }));
+  return p.id + ' · ' + moves.join(', ') + ' · ' + on;
+}
 function delta(change) {
   if (!change) return '';
   const count = ([a, b]) => (a === b ? String(b ?? '—') : (a ?? '—') + ' → ' + (b ?? '—'));
   return (
     '<small class="delta">' +
+    (change.placements ?? []).map((p) => h(placementText(p)) + '. ').join('') +
+    (change.engraved?.length ? h(tr('changedEngraving', { ids: change.engraved.join(', ') })) + '. ' : '') +
     (change.count ? h(tr('parts')) + ' ' + count(change.count) + '. ' : '') +
     (change.added?.length ? h(tr('added')) + ' ' + change.added.join(', ') + '. ' : '') +
     (change.removed?.length ? h(tr('removed')) + ' ' + change.removed.join(', ') + '. ' : '') +
@@ -328,7 +342,7 @@ function manualForm() {
           'd-' + k,
           k,
           vals.filter((v) => v !== 'sketchMotif' || d.sketchMarks?.some((m) => m.target === k)),
-          d[k],
+          k === 'rear' ? (d.rear ?? 'rearWindow') : d[k],
         ),
       )
       .join('') +

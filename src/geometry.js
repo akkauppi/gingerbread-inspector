@@ -28,9 +28,10 @@ export const profileName = (d) =>
 export const secrets = ['none', 'ladder', 'comet', 'sleepy'];
 export const dimensions = ['width', 'length', 'wall', 'rise', 'endExtension', 'eave'];
 export const motifs = {
-  facade: ['robot', 'bakery', 'stars', 'sketchMotif'],
-  roof: ['shingles', 'snow', 'circuits', 'sketchMotif'],
-  sides: ['windows', 'bricks', 'circuits', 'sketchMotif'],
+  facade: ['plain', 'robot', 'bakery', 'stars', 'sketchMotif'],
+  roof: ['plain', 'shingles', 'snow', 'circuits', 'sketchMotif'],
+  rear: ['plain', 'rearWindow', 'sketchMotif'],
+  sides: ['plain', 'windows', 'bricks', 'circuits', 'sketchMotif'],
 };
 export const round = (n) => Math.round(n * 1000) / 1000;
 const rect = (w, h) => [
@@ -83,7 +84,8 @@ export function validateDesign(d) {
     if (!Number.isFinite(d[key]) || d[key] < lo || d[key] > hi)
       fail('dimensionRange', { field: key, lo, hi });
   }
-  for (const [key, values] of Object.entries(motifs)) if (!values.includes(d[key])) fail('badDesign');
+  for (const [key, values] of Object.entries(motifs))
+    if (!values.includes(key === 'rear' ? (d.rear ?? 'rearWindow') : d[key])) fail('badDesign');
   if (!secrets.includes(d.secret ?? 'none')) fail('badDesign');
   validateForms(d);
   const ridges = profileOf(d);
@@ -144,11 +146,21 @@ function carving(p, d) {
   const paths = [],
     w = p.w,
     h = p.h;
-  const target = p.id === 'G1' ? 'facade' : p.id[0] === 'R' ? 'roof' : p.id[0] === 'S' ? 'sides' : null;
+  const target =
+    p.id === 'G1'
+      ? 'facade'
+      : p.id === 'G2'
+        ? 'rear'
+        : p.id[0] === 'R'
+          ? 'roof'
+          : p.id[0] === 'S'
+            ? 'sides'
+            : null;
   if (target && d[target] === 'sketchMotif')
     return d.sketchMarks
       .filter((m) => m.target === target)
       .map((m) => m.points.map((pt) => [p.w * pt.x, p.h * pt.y]));
+  if (target !== 'rear' && d[target] === 'plain') return [];
   const draw = (pts) => paths.push(pts);
   const mark = (cx, cy, s, coords) => draw(coords.map(([x, y]) => [cx + x * s, cy + y * s]));
   // A break in each outline makes a deliberate open vector for Line mode.
@@ -218,8 +230,9 @@ function carving(p, d) {
     }
     if (d.rise > 0) flake(w * 0.5, d.rise * 0.67, Math.min(w * 0.04, d.rise * 0.11));
   } else if (p.id === 'G2') {
-    if (d.rise > 0) flake(w * 0.5, d.rise * 0.68, Math.min(w * 0.07, d.rise * 0.16));
-    if (!d.opening) window(w * 0.5, d.rise + d.wall * 0.5, Math.min(w * 0.13, d.wall * 0.23));
+    if (d.rear !== 'plain' && d.rise > 0) flake(w * 0.5, d.rise * 0.68, Math.min(w * 0.07, d.rise * 0.16));
+    if (d.rear !== 'plain' && !d.opening)
+      window(w * 0.5, d.rise + d.wall * 0.5, Math.min(w * 0.13, d.wall * 0.23));
   } else if (p.id[0] === 'S') {
     for (const x of [0.27, 0.73]) {
       const s = Math.min(w * 0.1, h * 0.21);
@@ -404,7 +417,7 @@ export function validateCarving(parts, s) {
         fail('fragile', { id: p.id });
     }
     const fill = s.mode === 'fill';
-    if (fill && inkWidth * s.scale < s.minDetail) fail('detail', { id: p.id });
+    if (fill && p.lines.length && inkWidth * s.scale < s.minDetail) fail('detail', { id: p.id });
     if (
       p.lines.some(
         (line) =>

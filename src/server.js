@@ -97,11 +97,11 @@ export function designVerdict(verdict, aside) {
       return [
         lang,
         [
-          playful,
           sentences
             .filter((s) => !accounting.test(s))
             .join('')
             .trim(),
+          playful,
         ]
           .filter(Boolean)
           .join(' ') || t(lang, 'designReady'),
@@ -149,9 +149,26 @@ function validTitle(title) {
     (l) => typeof title?.[l] === 'string' && title[l].trim() && title[l].length < 150,
   );
 }
-function changes(from, to) {
+function placements(before, after) {
+  const members = (d) => [...(d.forms ?? []), ...(d.silhouettes ?? [])];
+  const old = new Map(members(before).map((p) => [p.id, p]));
+  return members(after).flatMap((p) => {
+    const previous = old.get(p.id);
+    if (!previous)
+      return [{ id: p.id, on: p.on, size: [p.width, p.depth, p.height].filter((n) => n !== undefined) }];
+    if (previous.on !== p.on) return [{ id: p.id, on: p.on, wasOn: previous.on }];
+    if (previous.x !== p.x || previous.z !== p.z)
+      return [{ id: p.id, on: p.on, dx: p.x - previous.x, dz: p.z - previous.z }];
+    return [];
+  });
+}
+function changes(from, to, oldDesign, design) {
   const before = new Map(from.parts.map((p) => [p.id, p]));
   return {
+    placements: placements(oldDesign, design),
+    engraved: to.parts
+      .filter((p) => before.has(p.id) && JSON.stringify(p.lines) !== JSON.stringify(before.get(p.id).lines))
+      .map((p) => p.id),
     parts: to.parts.flatMap((p) => {
       const old = before.get(p.id);
       return old && (old.w !== p.w || old.h !== p.h)
@@ -216,7 +233,7 @@ export async function makeServer({
       image: c.image ? '/api/sketch?v=' + c.house : '/example.png',
       title: c.title,
       otherTitle: c.other?.title,
-      nextIdeas: c.nextIdeas ?? (c.event === 'initial' ? [bi('listeningBrief'), bi('arrivalBrief')] : []),
+      nextIdeas: c.nextIdeas ?? (c.event === 'initial' ? [bi('chimneyBrief'), bi('roofMarkBrief')] : []),
       features: c.features,
       assumptions: c.assumptions,
       canUndo: state.history.length > 1,
@@ -224,7 +241,7 @@ export async function makeServer({
         .filter((r) => r.house === c.house)
         .slice(-12)
         .map(({ verdict, request, event, delta, revision }) => ({
-          verdict,
+          verdict: event === 'initial' ? bi('initial') : verdict,
           request,
           event,
           delta,
@@ -244,7 +261,7 @@ export async function makeServer({
   async function commit(rec) {
     const from = preview(current().design, state.settings),
       to = evaluate(rec.design, state.settings);
-    rec.delta = changes(from, to);
+    rec.delta = changes(from, to, current().design, rec.design);
     rec.revision = state.lastRevision + 1;
     await save({
       ...state,
@@ -339,7 +356,12 @@ export async function makeServer({
               ...source.other,
               other: designFields(source),
               study: candidate.issue ?? null,
-              delta: changes(preview(current().design, state.settings), candidate),
+              delta: changes(
+                preview(current().design, state.settings),
+                candidate,
+                current().design,
+                source.other.design,
+              ),
             },
           });
         } else if (url === '/api/accept') {
@@ -357,7 +379,12 @@ export async function makeServer({
             pending = {
               ...pending,
               study: candidate.issue ?? null,
-              delta: changes(preview(current().design, b.settings), candidate),
+              delta: changes(
+                preview(current().design, b.settings),
+                candidate,
+                current().design,
+                pending.design,
+              ),
             };
           }
           await save({ ...state, settings: b.settings, pending });
@@ -406,7 +433,19 @@ export async function makeServer({
             ]),
           );
           rec.assumptions = Object.fromEntries(
-            ['fi', 'en'].map((l) => [l, t(l, design.opening ? 'rearOpen' : 'rearEngraved')]),
+            ['fi', 'en'].map((l) => [
+              l,
+              t(
+                l,
+                design.opening
+                  ? 'rearOpen'
+                  : design.rear === 'plain'
+                    ? 'rearPlain'
+                    : design.rear === 'sketchMotif'
+                      ? 'rearDrawn'
+                      : 'rearEngraved',
+              ),
+            ]),
           );
           await commit(rec);
         } else if (url === '/api/permit') {
@@ -435,12 +474,17 @@ export async function makeServer({
             fail('empty');
           const brief = surprise ? t(b.lang, 'surprise') : b.request?.trim() || t(b.lang, 'interpret');
           const shown = (b.fromCurrent !== true && state.pending) || current();
-          // A new sketch starts a new house. Keep the existing size datums without
-          // importing the last family's chimney or ornaments into the new design.
+          // A new drawing gets a clean scale reference, independent of the last house.
           const c = fresh
               ? {
                   ...shown,
-                  design: { ...sample, ...Object.fromEntries(dimensions.map((k) => [k, shown.design[k]])) },
+                  design: {
+                    ...sample,
+                    facade: 'plain',
+                    sides: 'plain',
+                    roof: 'plain',
+                    rear: 'plain',
+                  },
                 }
               : shown,
             house = fresh ? randomUUID() : c.house,
@@ -498,9 +542,14 @@ export async function makeServer({
                 )
                   fail('badDesign');
               if (
-                (!stockTradeoff &&
-                  (surprise || b.allowResize !== true) &&
-                  dimensions.some((k) => p.design[k] !== c.design[k])) ||
+                (!fresh && !stockTradeoff &&
+                  dimensions.some((k) => {
+                    if (p.design[k] === c.design[k]) return false;
+                    if (surprise) return true;
+                    if (b.allowResize === true) return false;
+                    const quote = p.sizeRequests?.[k];
+                    return typeof quote !== 'string' || !quote.trim() || !brief.includes(quote.trim());
+                  })) ||
                 (b.allowHole !== true && p.design.opening && !c.design.opening) ||
                 (surprise && p.design.opening !== c.design.opening)
               )
@@ -540,7 +589,7 @@ export async function makeServer({
               });
             let alternative = null,
               rejectedReading = null;
-            if (proposed.alternative && (fresh || surprise || proposed.proposal.intent === 'explore')) {
+            if (surprise && proposed.alternative) {
               try {
                 alternative = validatedReading(proposed.alternative);
               } catch (err) {
@@ -597,10 +646,7 @@ export async function makeServer({
             checkReply(p);
             // Re-read the same drawing against an actual valid assembly. Keep a
             // buildable draft in hand throughout this optional editorial turn.
-            if (
-              !study &&
-              (fresh || surprise || p.intent === 'explore' || differentBuildings(c.design, p.design))
-            ) {
+            if (!study && (fresh || surprise)) {
               stage = 'reviewing';
               const reviewed = await reviewDesign({
                 draft: p,
@@ -638,6 +684,8 @@ export async function makeServer({
               rec.delta = changes(
                 preview(current().design, state.settings),
                 preview(p.design, state.settings),
+                current().design,
+                p.design,
               );
               await save({
                 ...state,

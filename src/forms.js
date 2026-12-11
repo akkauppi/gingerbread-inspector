@@ -5,7 +5,7 @@ import { fail } from './issue.js';
 // Width and clear depth are cutting datums. End walls cap the sidewalls.
 // Thickness moves the assembly in space without changing any flat pattern.
 export const formSides = ['closed', 'openFront', 'openBack', 'openLeft', 'openRight', 'passage'];
-export const formDetails = ['bricks', 'vents', 'diamond'];
+export const formDetails = ['plain', 'bricks', 'vents', 'diamond'];
 function validName(name) {
   return (
     name === undefined ||
@@ -103,6 +103,7 @@ function validateProfiles(d) {
   }
 }
 function marks(w, h, style) {
+  if (style === 'plain') return [];
   const u = w / 2,
     v = h / 2,
     a = Math.min(w * 0.31, 10),
@@ -447,6 +448,16 @@ export function checkForms(d, s, parts, classic, world) {
     const roofLimit = classic
       ? box(parts.filter((p) => !p.frame).flatMap((p) => vertices(d, p, Array(parts.length).fill(hi), world)))
       : null;
+    // A ground wing can sit against a wall beneath its eaves. Reserve the
+    // enclosed body and each roof facet across the measured thickness range.
+    const groundObstacles = [];
+    if (classic) {
+      const ends = [lo, hi].map((t) => Array(parts.length).fill(t));
+      const envelope = (panels) =>
+        box(panels.flatMap((p) => ends.flatMap((ts) => vertices(d, p, ts, world))));
+      groundObstacles.push(envelope(parts.filter((p) => !p.frame && !p.facet)));
+      for (const roof of parts.filter((p) => p.facet)) groundObstacles.push(envelope([roof]));
+    }
     let bearing = Infinity,
       overhang = Infinity;
     for (const f of forms) {
@@ -490,7 +501,7 @@ export function checkForms(d, s, parts, classic, world) {
       const b = box(pieces.flatMap((p) => sweptVertices(p, lo, hi)));
       // Children may sit on the designated lid. Conservative occupied envelopes
       // keep other volumes clear, including the full eaves and ledges.
-      if (f.on === 'ground' && roofLimit && overlaps(b, roofLimit))
+      if (f.on === 'ground' && groundObstacles.some((obstacle) => overlaps(b, obstacle)))
         fail('formClash', { id: f.id, other: 'G1' });
       for (const other of groups) {
         if (f.on === other.id + '-C') continue;

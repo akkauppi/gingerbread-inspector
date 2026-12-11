@@ -49,7 +49,6 @@ try {
   else {
     await post('turn', { request: 'Tarvitaan savupiippu.' });
     console.log('First chimney request:', state.proposal?.verdict.fi ?? state.history.at(-1).verdict.fi);
-    await post('turn', { request: 'Lisätään paloja. Haluan oikean, ylöspäin avoimen savupiipun.' });
   }
   const p = state.proposal;
   assert.ok(p);

@@ -62,3 +62,7 @@ The current rehearsal uses six 200 × 150 mm food boards and three independently
 2. Check both readings independently against the family's stock and permissions. Once one fits, allow its sibling a targeted fit repair. Review the viable assemblies from opposite viewpoints. Keep both when they fit so the children can reopen either model without another account-backed turn.
 3. Add a passage built from matched arched end panels and butt-jointed sidewalls. Preserve the edge-open arch in the nested outlines, elevations, section and hand-cut templates. Check the piers and crown against the measured thicknesses and configured web widths.
 4. Rehearse the ordinary star-catching brief, an invalid second reading, the family choosing the other building, Undo, and permit generation from the selected geometry.
+
+## Drawing and direct edits
+
+The default is one model of the paper drawing. Start new uploads with blank surfaces and estimate the dimensions from the drawing and available boards. Record the visible roof, walls, openings and markings, state any assumption about hidden faces, and use a visual check for fidelity. Ordinary follow-ups produce edits to specific fields or named parts. Tie requested size changes to the child's words and show the new dimensions before acceptance. Validate the resulting complete design with the same stock, permission and export checks. Generate comparisons only in the explicit surprise workflow. Rehearse a gable sketch, a 45 mm chimney, a 10 mm move and a change to the wall height on the same thread.

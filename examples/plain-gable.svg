@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
+  <title>House sketch with a pitched roof, a round gable window and a front door</title>
+  <rect width="640" height="420" fill="#fff9e9"/>
+  <g stroke="#53483d" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M92 237 L200 106 L321 237 L320 346 L94 345 Z" fill="#edd4ae"/>
+    <path d="M321 237 L527 184 L526 292 L320 346 Z" fill="#e1c096"/>
+    <path d="M77 243 L199 93 L407 42 L546 181 L319 244 L199 111 L92 245 Z" fill="#ca987b"/>
+    <path d="M199 93 L323 231 L546 181" fill="none"/>
+    <path d="M223 191 C224 204 215 214 202 214 C187 215 177 205 177 192 C177 178 187 168 201 168 C214 168 223 178 223 191 Z" fill="#fff8d8"/>
+    <path d="M169 345 L170 259 L222 257 L223 345" fill="none"/>
+    <circle cx="211" cy="301" r="2" fill="#53483d" stroke="none"/>
+  </g>
+</svg>

@@ -608,3 +608,96 @@ test('a passage has two continuous arched perimeters, broad supporting feet, and
     issue(() => evaluate({ ...design, forms: [{ ...lower, ...size }] }, s), 'passageWeb');
   issue(() => evaluate({ ...d, forms: [{ ...lower, on: 'R2' }] }, s), 'passageLevel');
 });
+
+test('plain faces, engraved drawing marks and old houses keep their intended geometry', () => {
+  const blank = { ...d, facade: 'plain', sides: 'plain', roof: 'plain', rear: 'plain' };
+  const ev = evaluate(blank, s);
+  assert.ok(ev.parts.every((p) => !p.lines.length));
+  assert.deepEqual(
+    ev.parts.map((p) => p.outline),
+    panels(d).map((p) => p.outline),
+  );
+  assert.deepEqual(panels(d), panels({ ...d, rear: 'rearWindow' }));
+  const porch = {
+    id: 'F1',
+    on: 'ground',
+    width: 42,
+    depth: 36,
+    height: 38,
+    z: 0,
+    x: 61 + 21 + 42 * 0.18,
+    walls: 'openFront',
+    lid: true,
+    detail: 'plain',
+  };
+  const withPorch = { ...blank, forms: [porch] };
+  const model = evaluate(withPorch, s);
+  const cap = model.parts.find((p) => p.id === 'F1-C');
+  for (const t of [s.minT, s.maxT, s.mockT / s.scale]) {
+    const ts = model.parts.map(() => t);
+    const innerEdge = world(withPorch, cap, [0, 0], ts, true);
+    near(innerEdge[0], blank.width / 2);
+  }
+  assert.ok(model.parts.every((p) => !p.lines.length));
+  issue(() => evaluate({ ...blank, forms: [{ ...porch, x: porch.x - 4 }] }, s), 'formClash');
+  issue(() => evaluate({ ...blank, forms: [{ ...porch, height: 80 }] }, s), 'formClash');
+});
+
+test('direct edits preserve other shapes and markings, including earlier design versions', async () => {
+  const { applyDesignEdits } = await import('../src/design-edits.js');
+  const current = load('shark-fountain').design,
+    before = structuredClone(current);
+  const [fin] = current.silhouettes,
+    newZ = fin.z + 3;
+  const edits = [
+    { op: 'setPartMm', id: fin.id, field: 'z', value: newZ },
+    { op: 'set', field: 'roof', value: 'snow' },
+  ];
+  const changed = applyDesignEdits(current, edits);
+  assert.deepEqual(changed, {
+    ...current,
+    roof: 'snow',
+    silhouettes: current.silhouettes.map((p) => (p.id === fin.id ? { ...p, z: newZ } : p)),
+  });
+  const form = {
+    id: 'F7',
+    on: 'ground',
+    width: 44,
+    depth: 36,
+    height: 40,
+    z: 180,
+    x: 0,
+    walls: 'openFront',
+    lid: true,
+    detail: 'plain',
+  };
+  const inserted = applyDesignEdits(d, [
+    { op: 'putForm', part: form },
+    { op: 'setPartMm', id: 'F7', field: 'height', value: 45 },
+  ]);
+  assert.equal(form.height, 40);
+  assert.equal(inserted.forms[0].height, 45);
+  const lines = [
+    [
+      { x: 0.2, y: 0.4 },
+      { x: 0.5, y: 0.4 },
+    ],
+  ];
+  const marked = applyDesignEdits(inserted, [
+    { op: 'setMarks', target: 'F7-B', lines },
+    { op: 'setMarks', target: 'S1', lines },
+  ]);
+  const removed = applyDesignEdits(marked, [{ op: 'removePart', id: 'F7' }]);
+  assert.deepEqual(removed.forms, []);
+  assert.deepEqual(removed.sketchMarks, [{ target: 'S1', points: lines[0] }]);
+  issue(
+    () => applyDesignEdits(current, [{ op: 'setPartMm', id: 'F99', field: 'x', value: 1 }]),
+    'editMissingPart',
+  );
+  issue(() => applyDesignEdits(current, [{ op: 'set', field: 'settings', value: {} }]), 'badDesign');
+  issue(
+    () => applyDesignEdits(current, [...edits, { op: 'setPartMm', id: fin.id, field: 'depth', value: 4 }]),
+    'badDesign',
+  );
+  assert.deepEqual(current, before);
+});

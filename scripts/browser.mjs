@@ -6,7 +6,6 @@ import path from 'node:path';
 import { unzipSync } from 'fflate';
 import { makeServer } from '../src/server.js';
 import { inspect } from '../src/inspector.js';
-import { panels } from '../src/geometry.js';
 const live = process.argv.includes('--live'),
   capture = process.argv.includes('--screenshots');
 if (capture && !live) throw Error('README captures use live inspector turns');
@@ -15,8 +14,7 @@ const shots = path.resolve('docs/screenshots');
 if (capture) await mkdir(shots, { recursive: true });
 const calls = [],
   reviews = [];
-const arrivalBrief =
-  'A little visitor has heard the robot. Build it a separate sheltered landing place beside the house. Keep the house and its listening equipment.';
+const arrivalBrief = 'Add a covered porch on the right side of the house.';
 let failNext = false;
 let readingToRepair = null;
 let readingRepairCount = 0;
@@ -32,7 +30,7 @@ async function inspector(ctx) {
     let result;
     if (live) result = await inspect(ctx);
     else {
-      if (ctx.fresh) {
+      if (ctx.surprise) {
         assert.ok(ctx.review.alternative.stockUse.food.length);
         const first = await readFile(ctx.review.image),
           second = await readFile(ctx.review.alternativeImage);
@@ -105,22 +103,17 @@ async function inspector(ctx) {
   if (failNext) throw Error('Deliberate service outage');
   calls.push({ request: ctx.request, threadId: ctx.threadId, language: ctx.language, image: !!ctx.image });
   if (live) return inspect(ctx);
-  if (ctx.request.startsWith(arrivalBrief) || ctx.surprise)
+  if (ctx.request.startsWith(arrivalBrief))
     return {
       threadId: 'fixture-thread',
       proposal: {
         design: {
           ...ctx.design,
-          roofline: [
-            { x: 0.26, y: 1 },
-            { x: 0.62, y: 1 },
-          ],
-          secret: 'ladder',
           forms: [
             {
               id: 'F1',
               on: 'ground',
-              x: 135,
+              x: ctx.design.width / 2 + 21 + Math.min(ctx.design.eave, 42 * 0.18),
               z: 0,
               width: 42,
               depth: 36,
@@ -131,26 +124,50 @@ async function inspector(ctx) {
             },
           ],
         },
-        title: { fi: 'Lyhtyasema', en: 'Lantern station' },
-        verdict: { fi: 'Lyhty avautuu!', en: 'The lantern opens!' },
+        title: { fi: 'Kuisti', en: 'Covered porch' },
+        verdict: { fi: 'Lisäsin kuistin oikealle sivulle.', en: 'I added a porch on the right wall.' },
         features: { fi: 'Robottisilmät', en: 'Robot eyes' },
         assumptions: { fi: 'Peilatut sivut', en: 'Matching sides' },
       },
     };
   const proposal = {
     title: { fi: 'Tähtipaja', en: 'Star workshop' },
-    design: { ...ctx.design, roof: ctx.threadId ? 'snow' : 'shingles' },
-    intent: ctx.fresh ? 'explore' : 'focused',
+    design: { ...ctx.design, facade: 'robot', sides: 'windows', roof: ctx.threadId ? 'snow' : 'shingles' },
     nextIdeas: [{ fi: 'Piirrä tähtikartta robotin seinään.', en: 'Draw a star chart on the robot wall.' }],
     verdict: { fi: 'Robottisilmät hyväksytty.', en: 'Robot eyes approved.' },
     features: { fi: 'Robotti ja paanut.', en: 'Robot and shingles.' },
     assumptions: { fi: 'Symmetriset sivut.', en: 'Matching sides.' },
   };
-  const alternative = ctx.fresh
+  if (ctx.fresh) proposal.design.wall = ctx.design.wall + 3;
+  if (ctx.surprise)
+    proposal.design = {
+      ...ctx.design,
+      silhouettes: [],
+      forms: [
+        {
+          id: 'F1',
+          on: 'ground',
+          x: 160,
+          z: 0,
+          width: 42,
+          depth: 36,
+          height: 38,
+          walls: 'openFront',
+          lid: true,
+          detail: 'plain',
+        },
+      ],
+    };
+  const alternative = ctx.surprise
     ? {
         ...proposal,
         title: { fi: 'Tähtikorva', en: 'Star ear' },
-        design: { ...proposal.design, secret: 'comet', roofline: [{ x: 0.38, y: 1 }] },
+        design: {
+          ...proposal.design,
+          forms: proposal.design.forms.map((f) => ({ ...f, x: 145 })),
+          secret: 'comet',
+          roofline: [{ x: 0.38, y: 1 }],
+        },
       }
     : null;
   if (alternative) {
@@ -200,53 +217,25 @@ try {
   assert.equal(await page.locator('html').getAttribute('lang'), 'fi');
   await q('upload').setInputFiles('examples/sketch.png');
   await page.waitForFunction(() => document.querySelector('#sketch-img').src.startsWith('data:'));
-  const starting = (await get()).design;
-  const brief =
-    'Robottimökkini kuuntelee tähtiä. Keksi näkyvä muoto sille, miten se kuuntelee. Pidä robottisilmät ja ruutuikkunat.';
+  const brief = 'Tee kuvan mukainen harjakatto sekä robottikasvot ja ruutuikkunat.';
   await q('request').fill(brief);
   let state = await post('submit', 'turn');
   assert.equal(calls[0].request, brief);
   assert.equal(reviews[0].request, brief);
+  if (state.proposal) state = await post('accept', 'accept');
   assert.equal(state.history.at(-1).request, brief);
   assert.ok(state.nextIdeas.length >= 1);
-  if (live) {
-    const geometry = (d) => panels(d).map((p) => [p.id, p.outline, p.holes, p.lines, p.frame?.origin]);
-    assert.notDeepEqual(
-      geometry(starting),
-      geometry(state.design),
-      'The ordinary first turn should visibly build the star-listening request',
-    );
-    console.log(
-      'First interpretation:',
-      state.title.en,
-      state.history.at(-1).verdict.en,
-      state.evaluation.parts.length,
-      state.evaluation.food.length,
-      state.evaluation.laser.length,
-    );
-  }
+  assert.equal(state.evaluation.parts.length, 6);
+  assert.equal(state.otherTitle, undefined);
+  assert.equal(await q('alternative').count(), 0);
+  assert.equal(state.design.facade, 'robot');
+  assert.equal(state.design.sides, 'windows');
   if (!live) {
-    assert.equal(state.design.secret, 'comet');
-    assert.equal(state.otherTitle.en, 'Star workshop');
-    assert.match(await q('alternative').textContent(), /Tähtipaja/);
-    const chosen = state.design;
-    state = await post('alternative', 'alternative');
-    assert.deepEqual(state.design, chosen);
-    assert.equal(state.proposal.title.en, 'Star workshop');
-    await click('en');
-    await page.reload();
-    await q('pick-current').waitFor();
-    assert.equal(await q('alternative').count(), 0);
-    await click('pick-current');
-    await click('pick-proposal');
-    state = await post('accept', 'accept');
-    assert.equal(state.title.en, 'Star workshop');
-    state = await post('undo', 'undo');
-    assert.deepEqual(state.design, chosen);
-    await click('fi');
-    assert.equal(readingRepairCount, 1);
+    assert.equal(readingRepairCount, 0);
     assert.equal(calls.length, 1);
-    assert.equal(reviews.length, 1);
+    assert.equal(state.design.wall, 75);
+    // A precise drawing must survive even a reviewer suggesting an unapproved opening.
+    assert.equal(state.design.opening, false);
   }
   assert.equal(calls[0].image, true);
   assert.equal(calls[0].language, 'fi');
@@ -331,6 +320,7 @@ try {
   state = await post('revise', 'turn');
   assert.deepEqual(state.design, approved);
   assert.ok(state.proposal.design.forms?.length || state.proposal.design.silhouettes?.length);
+  assert.ok(!state.proposal.study, JSON.stringify(state.proposal.study));
   assert.ok(state.proposal.evaluation.food.length <= state.settings.food.count);
   if (!live) assert.equal(state.proposal.design.opening, approved.opening);
   await click('pick-current');
@@ -488,6 +478,14 @@ try {
     [10, 6, 2],
   );
   assert.deepEqual((await post('accept', 'accept')).design, second.proposal.design);
+  if (!live) {
+    failNext = false;
+    turnStarted = null;
+    const idea = await post('surprise', 'surprise');
+    assert.ok(idea.proposal);
+    assert.equal(readingRepairCount, 1);
+    assert.ok(idea.proposal.otherTitle);
+  }
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify(
