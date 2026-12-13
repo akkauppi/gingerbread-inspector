@@ -4,8 +4,8 @@ import { fail } from './issue.js';
 // Its x and z are millimetres from the middle of that support in the building axes.
 // Width and clear depth are cutting datums. End walls cap the sidewalls.
 // Thickness moves the assembly in space without changing any flat pattern.
-export const formSides = ['closed', 'openFront', 'openBack', 'openLeft', 'openRight', 'passage'];
-export const formDetails = ['plain', 'bricks', 'vents', 'diamond'];
+export const formSides = ['closed', 'openFront', 'openBack', 'openLeft', 'openRight', 'passage', 'pyramid', 'octagon', 'fir'];
+export const formDetails = ['plain', 'bricks', 'vents', 'diamond', 'hoops'];
 function validName(name) {
   return (
     name === undefined ||
@@ -29,6 +29,8 @@ export function validateForms(d) {
       ![f.width, f.depth, f.height].every((v) => v >= 10 && v <= 600) ||
       !formSides.includes(f.walls) ||
       !formDetails.includes(f.detail) ||
+      (['pyramid', 'octagon', 'fir'].includes(f.walls) && f.lid) ||
+      (f.walls === 'pyramid' && f.on === 'ground') ||
       typeof f.lid !== 'boolean' ||
       typeof f.on !== 'string'
     )
@@ -104,6 +106,7 @@ function validateProfiles(d) {
 }
 function marks(w, h, style) {
   if (style === 'plain') return [];
+  if (style === 'hoops') return [0.27, 0.73].map((y) => [[0.19 * w, y * h], [0.81 * w, y * h]]);
   const u = w / 2,
     v = h / 2,
     a = Math.min(w * 0.31, 10),
@@ -139,6 +142,21 @@ function marks(w, h, style) {
 }
 function supportFor(f, parts) {
   if (f.on === 'ground') return { x: 0, y: 0, z: 0, slope: 0, carry: [] };
+  if (f.walls === 'pyramid' && /^F[1-9]\d?$/.test(f.on)) {
+    const walls = ['F', 'B', 'L', 'R'].map((side) => parts.find((p) => p.id === f.on + '-' + side));
+    if (walls.some((p) => !p || p.integral) || parts.some((p) => p.id === f.on + '-C'))
+      fail('roofRim', { id: f.id, on: f.on });
+    const [front, back, left, right] = walls.map((p) => p.frame);
+    if (left.shift !== -1 || right.shift !== -1) fail('roofRim', { id: f.id, on: f.on });
+    return {
+      x: (left.origin[0] + right.origin[0]) / 2,
+      y: front.origin[1],
+      z: (front.origin[2] + back.origin[2]) / 2,
+      slope: 0,
+      carry: front.carry,
+      rim: { width: walls[0].w, depth: walls[2].w },
+    };
+  }
   const parent = parts.find((p) => p.id === f.on);
   if (parent?.facet) {
     const g = parent.facet;
@@ -199,6 +217,47 @@ export function addForms(d, base) {
         frame: { id: f.id, role, idx, origin, u, v, n, shift, carry: seat.carry },
       });
     };
+    if (f.walls === 'fir') {
+      if (seat.slope !== 0) fail('levelForm', { id: f.id });
+      const w = f.width, h = f.height;
+      const outline = [[.50,0],[.73,.30],[.63,.28],[.86,.55],[.73,.52],[1,.79],
+        [.65,.76],[.65,1],[.35,1],[.35,.76],[0,.79],[.27,.52],[.14,.55],[.37,.28],[.27,.30]]
+        .map(([x,y]) => [x*w,y*h]);
+      panel('TREE', 'tree', w, h, outline, [cx-half,top,cz], [1,0,0], [0,-1,0], [0,0,1], 0, []);
+      // The brace butts against the rear face and the terrace, with its thickness inside the trunk.
+      panel('PROP', 'brace', f.depth, h*.52, [[0,0],[f.depth,h*.52],[0,h*.52]],
+        [cx, floor+h*.52, cz], [0,0,-1], [0,-1,0], [1,0,0], 0, []);
+      continue;
+    }
+    if (f.walls === 'pyramid' || f.walls === 'octagon') {
+      if (seat.slope !== 0) fail('levelForm', { id: f.id });
+      if (f.walls === 'pyramid') {
+        // Each inner face shares its two hips with its neighbours. Thickness
+        // grows outward, leaving icing channels along the four seams.
+        for (const [i, nx, nz] of [[1, 0, 1], [2, 1, 0], [3, 0, -1], [4, -1, 0]]) {
+          const w = nz ? f.width : f.depth, run = nz ? depth : half;
+          const h = Math.hypot(run, f.height), slope = f.height / h;
+          const u = [nz, 0, -nx], v = [nx * run / h, -slope, nz * run / h];
+          panel('T' + i, 'pyramid', w, h, [[w / 2, 0], [w, h], [0, h]],
+            [cx - u[0] * w / 2, top, cz - u[2] * w / 2], u, v,
+            [nx * slope, run / h, nz * slope], 0, []);
+        }
+      } else {
+        // Walking clockwise around the inner rim keeps all eight outer
+        // surfaces facing away from the water. A square plan is regular.
+        const k = Math.SQRT2 - 1;
+        const rim = [[-k, 1], [k, 1], [1, k], [1, -k], [k, -1], [-k, -1], [-1, -k], [-1, k]];
+        for (const [i, [x, z]] of rim.entries()) {
+          const next = rim[(i + 1) % rim.length];
+          const dx = (next[0] - x) * half, dz = (next[1] - z) * depth;
+          const w = Math.hypot(dx, dz), u = [dx / w, 0, dz / w];
+          panel('W' + (i + 1), 'side', w, f.height, rectangle(w, f.height),
+            [cx + x * half, top, cz + z * depth], u, [0, -1, 0], [-u[2], 0, u[0]], 0,
+            marks(w, f.height, f.detail));
+        }
+      }
+      continue;
+    }
     for (const [suffix, dir, open] of [
       ['F', 1, 'openFront'],
       ['B', -1, 'openBack'],
@@ -441,6 +500,23 @@ function sweptVertices(p, lo, hi) {
   );
 }
 const overlaps = (a, b) => a.lo.every((v, i) => Math.min(a.hi[i], b.hi[i]) - Math.max(v, b.lo[i]) > 1e-6);
+// Give the designer exact placement limits in the support's local coordinates.
+function checkFootprint(part, seat, minX, maxX, minZ, maxZ) {
+  if (seat.halfX === undefined) return;
+  const x = [-seat.halfX - minX, seat.halfX - maxX];
+  const z = [-seat.halfZ - minZ, seat.halfZ - maxZ];
+  if (part.x < x[0] - 1e-7 || part.x > x[1] + 1e-7 || part.z < z[0] - 1e-7 || part.z > z[1] + 1e-7)
+    fail('formEdge', { id: part.id, on: part.on, allowedX: x, allowedZ: z });
+}
+function checkClash(id, bounds, other) {
+  if (!overlaps(bounds, other.box)) return;
+  // A move along either axis clears this pair. Other neighbours still matter.
+  const shifts = (axis) => [
+    other.box.lo[axis] - bounds.hi[axis],
+    other.box.hi[axis] - bounds.lo[axis],
+  ];
+  fail('formClash', { id, other: other.id, shiftX: shifts(0), shiftZ: shifts(2) });
+}
 export function checkForms(d, s, parts, classic, world) {
   const forms = cfg(d);
   const check = (lo, hi, scale) => {
@@ -463,10 +539,13 @@ export function checkForms(d, s, parts, classic, world) {
     for (const f of forms) {
       const seat = supportFor(f, parts);
       const pieces = parts.filter((p) => p.frame?.id === f.id);
-      const vertical = pieces.filter((p) => p.frame.role !== 'cap');
+      const vertical = pieces.filter((p) => ['side', 'end'].includes(p.frame.role));
       const inset = seat.slope === 0 ? 0 : Math.min(f.width * 0.31, 16);
-      const inner = seat.slope === 0 ? f.width - 2 * hi : f.width - inset - hi;
+      const special = ['pyramid', 'octagon', 'fir'].includes(f.walls);
+      const inner = special ? Math.min(f.depth, f.width) : seat.slope === 0 ? f.width - 2 * hi : f.width - inset - hi;
       const minWeb = Math.max(s.foodWeb, s.minWeb / s.scale);
+      if (f.walls === 'fir' && (f.width * .15 < hi || f.width * .30 < minWeb || f.depth < minWeb))
+        fail('formNarrow', { id: f.id });
       for (const end of vertical.filter((p) => p.passage)) {
         const { pier, crown } = end.passage;
         // The piers must carry each full sidewall plus a clear web inboard.
@@ -483,13 +562,27 @@ export function checkForms(d, s, parts, classic, world) {
         vertical.some((p) => Math.min(p.rimDepth, p.w) < minWeb)
       )
         fail('formNarrow', { id: f.id });
-      const halfX = f.width / 2 + (f.lid ? Math.min(d.eave, f.width * 0.18) : 0);
-      const halfZ = f.depth / 2 + (f.lid ? d.endExtension : hi);
-      if (
-        seat.halfX !== undefined &&
-        (Math.abs(f.x) + halfX > seat.halfX + 1e-7 || Math.abs(f.z) + halfZ > seat.halfZ + 1e-7)
-      )
-        fail('formEdge', { id: f.id, on: f.on });
+      let halfX = f.width / 2, halfZ = f.depth / 2;
+      if (seat.rim) {
+        // The sidewalls thicken inward, and the two ends thicken outward.
+        // Each lower roof edge must land on its wall even for the thinnest sheet.
+        const sideInset = (seat.rim.width - f.width) / 2;
+        const endInset = (f.depth - seat.rim.depth) / 2;
+        if (sideInset < Math.abs(f.x) || sideInset + Math.abs(f.x) > lo ||
+            endInset < Math.abs(f.z) || endInset + Math.abs(f.z) > lo)
+          fail('roofRim', { id: f.id, on: f.on });
+      }
+      if (f.walls === 'fir') {
+        checkFootprint(f, seat, -halfX, halfX, -f.depth, hi);
+      } else if (f.walls === 'pyramid') {
+        // At an eave, thickness moves its outer edge along the face normal.
+        halfX += hi * f.height / Math.hypot(halfX, f.height);
+        halfZ += hi * f.height / Math.hypot(halfZ, f.height);
+      } else {
+        halfX += f.lid ? Math.min(d.eave, f.width * 0.18) : f.walls === 'octagon' ? hi : 0;
+        halfZ += f.lid ? d.endExtension : hi;
+      }
+      if (f.walls !== 'fir') checkFootprint(f, seat, -halfX, halfX, -halfZ, halfZ);
       if (f.lid && d.endExtension - hi < lo) fail('formLip', { id: f.id });
       bearing = Math.min(bearing, lo * scale);
       if (f.lid)
@@ -504,8 +597,8 @@ export function checkForms(d, s, parts, classic, world) {
       if (f.on === 'ground' && groundObstacles.some((obstacle) => overlaps(b, obstacle)))
         fail('formClash', { id: f.id, other: 'G1' });
       for (const other of groups) {
-        if (f.on === other.id + '-C') continue;
-        if (overlaps(b, other.box)) fail('formClash', { id: f.id, other: other.id });
+        if (f.on === other.id + '-C' || (seat.rim && f.on === other.id)) continue;
+        checkClash(f.id, b, other);
       }
       groups.push({ id: f.id, box: b });
     }
@@ -564,19 +657,14 @@ export function checkForms(d, s, parts, classic, world) {
           frame: { ...q.frame, carry: q.frame.carry.slice(seat.carry.length) },
         }));
         const foot = box(relative.flatMap((q) => sweptVertices(q, lo, hi)));
-        if (
-          foot.lo[0] < seat.x - seat.halfX ||
-          foot.hi[0] > seat.x + seat.halfX ||
-          foot.lo[2] < seat.z - seat.halfZ ||
-          foot.hi[2] > seat.z + seat.halfZ
-        )
-          fail('formEdge', { id: p.id, on: p.on });
+        checkFootprint(p, seat,
+          foot.lo[0] - seat.x - p.x, foot.hi[0] - seat.x - p.x,
+          foot.lo[2] - seat.z - p.z, foot.hi[2] - seat.z - p.z);
       }
       if (p.on === 'ground' && roofLimit && overlaps(b, roofLimit))
         fail('formClash', { id: p.id, other: 'G1' });
       for (const other of groups)
-        if (p.on !== other.id + '-C' && overlaps(b, other.box))
-          fail('formClash', { id: p.id, other: other.id });
+        if (p.on !== other.id + '-C') checkClash(p.id, b, other);
       groups.push({ id: p.id, box: b });
       bearing = Math.min(bearing, lo * scale);
     }
@@ -599,7 +687,7 @@ export function checkForms(d, s, parts, classic, world) {
     mockOutside: at(s.mockT / s.scale).size.map((v) => v * s.scale),
     body: box(
       parts
-        .filter((p) => !p.facet && (!p.frame || ['side', 'end'].includes(p.frame.role)))
+        .filter((p) => !p.facet && (!p.frame || ['side', 'end', 'tree'].includes(p.frame.role)))
         .flatMap((p) => vertices(d, p, Array(parts.length).fill((s.minT + s.maxT) / 2), world)),
     ).size,
     center: nominal.lo.map((v, i) => (v + nominal.hi[i]) / 2),

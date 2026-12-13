@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { world, ribbon } from './geometry.js';
+import { world, ribbon, inkWidth } from './geometry.js';
 import { projectFaces } from './views.js';
 import { placePoints } from './layout.js';
 const svgPath = (pts, close = true) =>
@@ -34,6 +34,13 @@ function canvasTexture(p, mode) {
     ctx.lineWidth = 1.05;
     if (mode === 'fill') ctx.fill(path);
     else ctx.stroke(path);
+  }
+  for (const c of p.circles ?? []) {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, 2 * Math.PI);
+    ctx.strokeStyle = '#754627';
+    ctx.lineWidth = inkWidth;
+    ctx.stroke();
   }
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -288,6 +295,10 @@ export function flatView(ev, s, kind, index, showCut, showMark) {
                 )
                 .join('')
             : '') +
+          (showMark ? (p.circles ?? []).map(c => {
+            const [[x, y]] = map([[c.x, c.y]]);
+            return `<circle cx="${x}" cy="${y}" r="${c.r * scale}" fill="none" stroke="${s.engrave}" stroke-width="${closed ? inkWidth * scale : 0.5}"/>`;
+          }).join('') : '') +
           '<text x="' +
           (it.x + it.w * 0.12) +
           '" y="' +

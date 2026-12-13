@@ -34,6 +34,7 @@ export const motifs = {
   sides: ['plain', 'windows', 'bricks', 'circuits', 'sketchMotif'],
 };
 export const round = (n) => Math.round(n * 1000) / 1000;
+const pieceId = /^(?:G[12]|S[12]|R[1-4]|F[1-9]\d?-(?:[FBLRC]|T[1-4]|W[1-8]|TREE|PROP)|P[1-9]\d?-[AB])$/;
 const rect = (w, h) => [
   [0, 0],
   [w, 0],
@@ -69,8 +70,29 @@ const inside = (p, poly) => {
   }
   return odd;
 };
-export const separated = (a, b, gap) =>
-  !inside(a[0], b) && !inside(b[0], a) && pathDistance(a, b) >= gap - 1e-7;
+function rectangle(points) {
+  if (points.length !== 4) return false;
+  const [a, b, c, d] = points;
+  return (a[0] === b[0] && b[1] === c[1] && c[0] === d[0] && d[1] === a[1]) ||
+    (a[1] === b[1] && b[0] === c[0] && c[1] === d[1] && d[0] === a[0]);
+}
+export function separated(a, b, gap) {
+  if (rectangle(a) && rectangle(b)) {
+    // Opposite corners suffice for axis-aligned blanks, including quarter-turns.
+    const distance = (axis) => Math.max(0,
+      Math.min(a[0][axis], a[2][axis]) - Math.max(b[0][axis], b[2][axis]),
+      Math.min(b[0][axis], b[2][axis]) - Math.max(a[0][axis], a[2][axis]));
+    return Math.hypot(distance(0), distance(1)) >= gap - 1e-7;
+  }
+  if (inside(a[0], b) || inside(b[0], a)) return false;
+  // Nesting tries many placements on crowded sheets. Reject at the first
+  // close pair of edges instead of computing the full minimum distance.
+  const second = edges(b);
+  for (const edge of edges(a))
+    for (const other of second)
+      if (segmentDist(edge, other) < gap - 1e-7) return false;
+  return true;
+}
 export function validateDesign(d) {
   if (!d || d.version !== 1 || typeof d.opening !== 'boolean') fail('badDesign');
   for (const [key, lo, hi] of [
@@ -106,23 +128,33 @@ export function validateDesign(d) {
     prevSlope = slope;
   }
   const marks = d.sketchMarks ?? [];
-  if (!Array.isArray(marks) || marks.length > 36) fail('badDesign');
+  if (!Array.isArray(marks) || marks.length > 36) fail('badDesign', { field: 'sketchMarks', limit: 36 });
   for (const mark of marks) {
+    if (typeof mark?.target === 'string' && !Object.hasOwn(motifs, mark.target) && !pieceId.test(mark.target))
+      fail('missingMarkOwner', { id: mark.target });
     if (
       !mark ||
       typeof mark.target !== 'string' ||
-      (!Object.hasOwn(motifs, mark.target) &&
-        !/^(?:G[12]|S[12]|R[1-4]|F[1-9]\d?-[FBLRC]|P[1-9]\d?-[AB])$/.test(mark.target)) ||
       !Array.isArray(mark.points) ||
       mark.points.length < 2 ||
       mark.points.length > 24
     )
-      fail('badDesign');
+      fail('badDesign', { field: 'sketchMarks', target: mark?.target, points: [2, 24] });
     for (const pt of mark.points)
-      if (!pt || ![pt.x, pt.y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1)) fail('badDesign');
+      if (!pt || ![pt.x, pt.y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1))
+        fail('badDesign', { field: 'sketchMarks', target: mark.target, coordinates: [0, 1] });
   }
   for (const k of Object.keys(motifs))
-    if (d[k] === 'sketchMotif' && !marks.some((m) => m.target === k)) fail('missingSketchMark');
+    if (d[k] === 'sketchMotif' && !marks.some((m) => m.target === k)) fail('missingSketchMark', { target: k });
+  const circles = d.circleMarks ?? [];
+  if (!Array.isArray(circles) || circles.length > 36) fail('badDesign', { field: 'circleMarks', limit: 36 });
+  for (const c of circles) {
+    if (typeof c?.target !== 'string') fail('badDesign', { field: 'circleMarks' });
+    if (!pieceId.test(c.target)) fail('missingMarkOwner', { id: c.target });
+    if (![c.x, c.y].every(v => Number.isFinite(v) && v >= 0 && v <= 1) ||
+        !Number.isFinite(c.diameter) || c.diameter <= 0)
+      fail('badDesign', { field: 'circleMarks', target: c.target });
+  }
   if (
     Object.keys(d).some(
       (k) =>
@@ -130,6 +162,7 @@ export function validateDesign(d) {
           'version',
           'opening',
           'sketchMarks',
+          'circleMarks',
           'roofline',
           'secret',
           'base',
@@ -369,8 +402,9 @@ export function panels(d) {
     const roleIds = { F: 'G1', B: 'G2', L: 'S1', R: 'S2', C: 'R1' };
     if (d.opening && !all.some((p) => p.id === first.id + '-B')) fail('formWindow');
     for (const p of all.filter((p) => p.frame.id === first.id)) {
-      const role = roleIds[p.id.split('-')[1]],
-        height = p.passage?.crown ?? Math.min(p.outline[2][1], p.outline[3][1]);
+      const role = roleIds[p.id.split('-')[1]];
+      if (!role) continue;
+      const height = p.passage?.crown ?? Math.min(p.outline[2][1], p.outline[3][1]);
       p.lines = carving({ ...p, id: role, h: height }, { ...d, wall: height, rise: 0, width: p.w });
       if (role === 'G2' && d.opening) {
         const size = Math.min(p.w * 0.23, height * 0.4);
@@ -386,11 +420,23 @@ export function panels(d) {
     // Per-piece strokes are additive. Existing face motifs stay on their panels.
     owner.lines.push(mark.points.map(({ x, y }) => [owner.w * x, owner.h * y]));
   }
+  for (const mark of d.circleMarks ?? []) {
+    const owner = finished.find(p => p.id === mark.target);
+    if (!owner) fail('missingMarkOwner', { id: mark.target });
+    (owner.circles ??= []).push({ x: owner.w * mark.x, y: owner.h * mark.y, r: mark.diameter / 2 });
+  }
   return finished;
 }
 // Offset both sides of each open stroke. The intersection of consecutive offsets
 // gives a continuous, closed engraving ribbon with square ends in Fill mode.
 export const inkWidth = 1.0;
+// Curves stay analytic in fabrication files. Only projected views sample them.
+export function circlePoints({ x, y, r }) {
+  return Array.from({ length: 97 }, (_, i) => {
+    const angle = (i % 96) * Math.PI / 48;
+    return [x + r * Math.cos(angle), y + r * Math.sin(angle)];
+  });
+}
 export function ribbon(path, width = inkWidth) {
   const normals = edges(path, false).map(([a, b]) => {
     const l = length(a, b);
@@ -418,39 +464,51 @@ export function validateCarving(parts, s) {
     }
     const fill = s.mode === 'fill';
     if (fill && p.lines.length && inkWidth * s.scale < s.minDetail) fail('detail', { id: p.id });
-    if (
-      p.lines.some(
-        (line) =>
-          length(line[0], line.at(-1)) * s.scale < s.minDetail ||
-          edges(line, false).some(([a, b]) => length(a, b) * s.scale < s.minDetail),
-      )
-    )
-      fail('detail', { id: p.id });
+    const shortStrokes = [];
+    for (const [index, line] of p.lines.entries()) {
+      if (length(line[0], line.at(-1)) * s.scale < s.minDetail ||
+          edges(line, false).some(([a, b]) => length(a, b) * s.scale < s.minDetail))
+        shortStrokes.push(index);
+    }
+    if (shortStrokes.length) fail('detail', { id: p.id, shortOrClosedStrokes: shortStrokes });
     const marks = p.lines.map((l) => (fill ? ribbon(l) : l));
+    for (const [i, c] of (p.circles ?? []).entries()) {
+      const center = [c.x, c.y], sample = [c.x + c.r, c.y], ink = fill ? inkWidth / 2 : 0;
+      const gap = (path, closed) => Math.min(...edges(path, closed).map(([a,b]) =>
+        Math.max(0, pointDist(center, a, b) - c.r, c.r - Math.max(length(center,a), length(center,b)))));
+      if ((2 * (c.r - ink)) * s.scale < s.minDetail || (fill && inkWidth * s.scale < s.minDetail))
+        fail('detail', { id: p.id, circle: i });
+      if (!inside(sample,p.outline) || p.holes.some(h => inside(sample,h)) ||
+          cuts.some(path => (gap(path,true) - ink) * s.scale < s.cutClearance)) fail('clearance', { id: p.id, circle: i });
+      if (marks.some(path => (fill && inside(sample,path)) || (gap(path,fill) - ink) * s.scale < s.minDetail) ||
+          p.circles.slice(0,i).some(other => {
+            const distance = length(center,[other.x,other.y]);
+            return (Math.max(0, distance - c.r - other.r, Math.abs(c.r - other.r) - distance) - 2*ink) * s.scale < s.minDetail;
+          })) fail('detail', { id: p.id, circle: i });
+    }
     for (const [i, m] of marks.entries()) {
       if (
         !m.every((pt) => pt.every(Number.isFinite) && inside(pt, p.outline)) ||
         cuts.some((c) => pathDistance(m, c, fill, true) * s.scale < s.cutClearance)
       )
-        fail('clearance', { id: p.id });
+        fail('clearance', { id: p.id, stroke: i });
       if (fill) {
         const border = edges(m);
         for (let a = 0; a < border.length; a++)
           for (let b = a + 2; b < border.length; b++) {
             if (a === 0 && b === border.length - 1) continue;
-            if (segmentDist(border[a], border[b]) < 1e-8) fail('detail', { id: p.id });
+            if (segmentDist(border[a], border[b]) < 1e-8) fail('detail', { id: p.id, stroke: i });
           }
       }
-      if (edges(p.lines[i], false).some(([a, b]) => length(a, b) * s.scale < s.minDetail))
-        fail('detail', { id: p.id });
-      if (marks.slice(0, i).some((other) => pathDistance(m, other, fill, fill) * s.scale < s.minDetail))
-        fail('detail', { id: p.id });
+      const neighbour = marks.slice(0, i).findIndex((other) =>
+        pathDistance(m, other, fill, fill) * s.scale < s.minDetail);
+      if (neighbour >= 0) fail('detail', { id: p.id, touchingStrokes: [neighbour, i] });
       // Non-neighbouring limbs of a stroke also need a resolvable gap.
       const segments = edges(p.lines[i], false);
       for (let a = 0; a < segments.length; a++)
         for (let b = a + 2; b < segments.length; b++) {
           if (segmentDist(segments[a], segments[b]) * s.scale < (fill ? inkWidth * s.scale : 0) + s.minDetail)
-            fail('detail', { id: p.id });
+            fail('detail', { id: p.id, stroke: i, segments: [a, b] });
         }
     }
   }

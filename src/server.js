@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFile, mkdir, writeFile, rename, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { evaluate, preview, validateSettings, fittingAlternative } from './layout.js';
+import { evaluate, preview as previewDesign, validateSettings, fittingAlternative } from './layout.js';
 import { dimensions, fail, Issue, profileOf } from './geometry.js';
 import { inspect } from './inspector.js';
 import { reviewDesign } from './design-review.js';
@@ -82,6 +82,9 @@ const staticFiles = {
   '/three.core.js': ['node_modules/three/build/three.core.js', 'text/javascript'],
   '/example.png': ['examples/sketch.png', 'image/png'],
   '/icon.svg': ['public/icon.svg', 'image/svg+xml'],
+  '/workshop.webp': ['public/workshop.webp', 'image/webp'],
+  '/young-serif.woff2': ['node_modules/@fontsource/young-serif/files/young-serif-latin-400-normal.woff2', 'font/woff2'],
+  '/dm-sans.woff2': ['node_modules/@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2', 'font/woff2'],
 };
 // Counts and plate assignments belong to the nester. Drop unsolicited
 // estimates from model copy before displaying it beside the measured results.
@@ -167,7 +170,8 @@ function changes(from, to, oldDesign, design) {
   return {
     placements: placements(oldDesign, design),
     engraved: to.parts
-      .filter((p) => before.has(p.id) && JSON.stringify(p.lines) !== JSON.stringify(before.get(p.id).lines))
+      .filter((p) => before.has(p.id) && (JSON.stringify(p.lines) !== JSON.stringify(before.get(p.id).lines) ||
+        JSON.stringify(p.circles) !== JSON.stringify(before.get(p.id).circles)))
       .map((p) => p.id),
     parts: to.parts.flatMap((p) => {
       const old = before.get(p.id);
@@ -194,7 +198,8 @@ export async function makeServer({
   await mkdir(data, { recursive: true, mode: 0o700 });
   const statefile = path.join(data, 'desk.json');
   let state,
-    stage = null;
+    stage = null,
+    repairAttempt = 0;
   try {
     state = await json(statefile);
   } catch (e) {
@@ -202,6 +207,23 @@ export async function makeServer({
     state = { seq: 1, lastRevision: 1, threads: {}, history: [initial()], settings: stock };
   }
   const current = () => state.history.at(-1);
+  // Revisions and settings are replaced on every edit. Reuse the measured
+  // layout while showing, comparing and accepting the same revision.
+  const layouts = new WeakMap();
+  function preview(design, settings) {
+    const saved = layouts.get(design);
+    if (saved?.settings === settings) return saved.result;
+    const result = previewDesign(design, settings);
+    layouts.set(design, { settings, result });
+    return result;
+  }
+  function checkedLayout(design) {
+    const saved = layouts.get(design);
+    if (saved?.settings === state.settings && !saved.result.issue) return saved.result;
+    const result = evaluate(design, state.settings);
+    layouts.set(design, { settings: state.settings, result });
+    return result;
+  }
   const expose = () => {
     const c = current();
     return {
@@ -258,9 +280,10 @@ export async function makeServer({
     state = next;
   };
   let busy = false;
+  let activeTurn = null;
   async function commit(rec) {
     const from = preview(current().design, state.settings),
-      to = evaluate(rec.design, state.settings);
+      to = checkedLayout(rec.design);
     rec.delta = changes(from, to, current().design, rec.design);
     rec.revision = state.lastRevision + 1;
     await save({
@@ -293,7 +316,10 @@ export async function makeServer({
     const url = new URL(req.url, 'http://' + host).pathname;
     try {
       if (req.method === 'GET') {
-        if (url === '/api/progress') return send(200, { stage });
+        if (url === '/api/examples') return send(200, {
+          example: sample, archive: archived.design, sharkArchive: shark.design, starWorks: starWorks.design,
+        });
+        if (url === '/api/progress') return send(200, { stage, repairAttempt });
         if (url === '/api/state') return send(200, expose());
         if (url === '/api/sketch') {
           const id = new URL(req.url, 'http://' + host).searchParams.get('v');
@@ -310,6 +336,14 @@ export async function makeServer({
           return send(200, await readFile(path.join(root, f)), m);
         }
         return send(404, { code: 'unavailable' });
+      }
+      // The stop button belongs to the tab that started this specific turn.
+      // It must bypass the write lock without cancelling a later request.
+      if (req.method === 'POST' && url === '/api/cancel') {
+        const { turnId } = await body(req);
+        if (!turnId || activeTurn?.id !== turnId) return send(409, { code: 'stale' });
+        activeTurn.controller.abort();
+        return send(200, { cancelled: true });
       }
       if (
         req.method !== 'POST' ||
@@ -466,6 +500,13 @@ export async function makeServer({
         } else {
           const surprise = url === '/api/surprise',
             fresh = !surprise && b.first === true;
+          const controller = new AbortController();
+          const { signal } = controller;
+          activeTurn = { id: b.turnId, controller };
+          res.once('close', () => {
+            if (!res.writableEnded) controller.abort();
+          });
+          if (res.destroyed) controller.abort();
           if (
             !surprise &&
             (b.request !== undefined || !fresh) &&
@@ -509,6 +550,7 @@ export async function makeServer({
             const stockIssue = (issue) => ['stockSmall', 'addSheet'].includes(issue?.code);
             let stockTradeoff = stockIssue(preview(c.design, state.settings).issue);
             const context = {
+              signal,
               dir,
               threadId,
               image: bytes ? image : null,
@@ -525,9 +567,11 @@ export async function makeServer({
               stockTradeoff,
             };
             stage = 'drawing';
+            signal.throwIfAborted();
             proposed = await inspector(context);
+            signal.throwIfAborted();
             const validatePhysical = (candidate) => {
-              const ev = evaluate(candidate, state.settings);
+              const ev = checkedLayout(candidate);
               if (surprise && structureKey(candidate) === structureKey(c.design)) fail('ideaError');
               return ev;
             };
@@ -581,11 +625,11 @@ export async function makeServer({
                 resizeExample: tradeoff ? fittingAlternative(draft.design, state.settings) : null,
                 threadId: proposed.threadId,
                 image: null,
-                request:
-                  context.request +
-                  '\nRepair the enclosed design. The measured problem is ' +
-                  t('en', error.code, error.args) +
-                  '. Preserve all independent parts and the original request.',
+                problem: {
+                  code: error.code,
+                  ...error.args,
+                  message: t('en', error.code, error.args),
+                },
               });
             let alternative = null,
               rejectedReading = null;
@@ -599,7 +643,7 @@ export async function makeServer({
             }
             let study = null,
               evaluation;
-            const seenIssues = new Set();
+            const failedDrafts = new Set();
             for (let attempt = 0; ; attempt++) {
               try {
                 checkReply(proposed.proposal);
@@ -616,28 +660,34 @@ export async function makeServer({
                 }
                 if (err.code === 'resizeError' || (err.code === 'badDesign' && !proposed.proposal?.design))
                   throw err;
-                const signature = JSON.stringify([err.code, err.args]);
-                if (attempt >= 2 || seenIssues.has(signature)) {
+                // Several independent details on one panel can fail the same
+                // check. Stop on an actual cycle, not a repeated error code.
+                const signature = JSON.stringify([err.code, err.args, proposed.proposal.design]);
+                if (attempt >= 5 || failedDrafts.has(signature)) {
                   if (err.code === 'ideaError') throw err;
                   const draft = preview(proposed.proposal.design, state.settings);
                   if (!draft.issue) throw err;
                   study = draft.issue;
                   break;
                 }
-                seenIssues.add(signature);
+                failedDrafts.add(signature);
                 stockTradeoff ||= stockIssue(err);
                 stage = 'repairing';
+                repairAttempt++;
                 proposed = await repair(proposed.proposal, err, stockTradeoff);
+                signal.throwIfAborted();
               }
             }
             // Once one model fits, allow its sibling one targeted correction.
             // A second reading cannot grant itself new size or cut permissions.
             if (!study && rejectedReading && rejectedReading.err.code !== 'resizeError') {
               stage = 'repairing';
+              repairAttempt++;
               try {
                 const corrected = await repair(rejectedReading.draft, rejectedReading.err, stockTradeoff);
                 alternative = validatedReading(corrected.proposal);
               } catch (err) {
+                signal.throwIfAborted();
                 console.warn('Using one validated reading:', err.code || err.name);
               }
             }
@@ -663,6 +713,10 @@ export async function makeServer({
               p = reviewed.chosen;
               other = reviewed.other;
             }
+            // From here the result is being committed. A late cancellation
+            // cannot be acknowledged after this point.
+            signal.throwIfAborted();
+            activeTurn = null;
             const rec = {
               ...designFields(p),
               other: other && differentBuildings(other.design, p.design) ? designFields(other) : null,
@@ -708,6 +762,7 @@ export async function makeServer({
             } else await commit(rec);
           } catch (e) {
             if (fresh) await rm(dir, { recursive: true, force: true });
+            if (signal.aborted) return send(200, { code: 'cancelled' });
             if (e instanceof Issue) throw e;
             console.error('Inspector turn failed:', e.name);
             fail('codexError');
@@ -715,7 +770,9 @@ export async function makeServer({
         }
         return send(200, expose());
       } finally {
+        activeTurn = null;
         stage = null;
+        repairAttempt = 0;
         busy = false;
       }
     } catch (e) {
@@ -728,6 +785,8 @@ export async function makeServer({
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT || 4377),
-    server = await makeServer();
+    server = await makeServer({
+      data: process.env.WORKSHOP_DATA ? path.resolve(process.env.WORKSHOP_DATA) : undefined,
+    });
   server.listen(port, '127.0.0.1', () => console.log('Piparkakkutarkastamo  http://127.0.0.1:' + port));
 }

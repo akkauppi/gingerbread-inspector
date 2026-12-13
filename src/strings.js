@@ -117,6 +117,14 @@ const entries = {
   formLeft: ['Vasen seinä', 'Left wall'],
   formRight: ['Oikea seinä', 'Right wall'],
   formCap: ['Kansi', 'Lid'],
+  pyramidFacet: ['Pyramidikaton lape {n}', 'Pyramid roof face {n}'],
+  octagonWall: ['Kahdeksankulmion seinä {n}', 'Octagonal wall {n}'],
+  firTree: ['Kuusipala', 'Fir tree panel'],
+  firBrace: ['Kuusen takatuki', 'Tree brace'],
+  levelForm: ['Osa {id} tarvitsee vaakasuoran alustan.', 'Structure {id} needs a level support.'],
+  pyramidAssembly: ['Aseta neljän lappeen alareunat merkitylle alustalle. Yhdistä kärjet ja täytä lappeiden väliset saumat pikeerillä.', 'Rest the four lower roof edges on the indicated support, bring the tips together and ice the hip seams.'],
+  roofRim: ['Katon {id} jokaisen lappeen täytyy levätä huoneen {on} ehjällä seinän yläreunalla. Tarkista katon pohjamitat, sijainti ja seinät.', 'Each lower edge of roof {id} needs an intact wall rim on room {on}. Check the roof footprint, position and walls.'],
+  octagonAssembly: ['Kokoa kahdeksan seinää numerojärjestyksessä renkaaksi ja täytä kulmasaumat pikeerillä.', 'Stand the eight walls in numbered order around the rim and fill the corner seams with icing.'],
   formAssembly: [
     'Sovita kunkin osaryhmän seinät. Päätyseinät peittävät pitkien seinien päät.',
     'Dry-fit each group. Its end walls cap the sidewalls.',
@@ -152,6 +160,14 @@ const entries = {
     'Three roof facets continue to the rear gable. The back has an engraved window and a tiny comet.',
   ],
   surprise: ['Yllätä minut', 'Surprise me'],
+  askIdea: ['Pyydetäänkö uutta ideaa?', 'Ask for a new idea?'],
+  ideaHint: [
+    'Codex tekee piirroksesta uuden ehdotuksen. Siihen voi mennä muutama minuutti. Voit vertailla malleja ennen kuin valitset suosikkisi.',
+    'Codex will use your drawing to propose a different design. This can take a few minutes. You can compare the models before choosing one.',
+  ],
+  createIdea: ['Luo ehdotus', 'Create proposal'],
+  reviewModel: ['Vertaa malleja', 'Compare models'],
+  earlier: ['Aiemmat viestit', 'Earlier messages'],
   idea: ['Murun rakennusehdotus', 'Crumb’s building proposal'],
   compare: ['Nykyinen talo', 'Current house'],
   candidate: ['Kokeile ehdotusta', 'View proposal'],
@@ -235,8 +251,68 @@ const entries = {
   sketch: ['Luonnos', 'Sketch'],
   example: ['Esimerkkiluonnos', 'Example sketch'],
   ownSketch: ['Oma luonnos', 'Your sketch'],
-  choose: ['Vaihda kuva', 'Choose image'],
-  submit: ['Lähetä luonnos', 'Submit sketch'],
+  stepDrawing: ['Piirros', 'Drawing'],
+  stepModel: ['3D-malli', '3D model'],
+  stepFiles: ['Kaavat', 'Templates'],
+  steps: ['Työvaiheet', 'Workshop steps'],
+  help: ['Näin se toimii', 'How it works'],
+  helpDrawing: [
+    'Piirrä talo paperille ja ota kuva hyvässä valossa. Valitse kuva ja tarkista se ennen kuin käynnistät mallinnuksen.',
+    'Draw a house on paper and photograph it in good light. Choose the image and check it before you start modelling.',
+  ],
+  helpModel: [
+    'Pyöritä taloa vetämällä. Kerro Murulle, mitä haluat muuttaa, tai muokkaa mittoja itse. Tarkista ehdotus ja hyväksy se, kun olet tyytyväinen.',
+    'Drag to rotate the house. Ask Crumb for changes or edit the dimensions yourself. Review the proposal and accept it when you’re happy.',
+  ],
+  helpFiles: [
+    'Tarkista levyt, mitat ja kaiverrusasetukset aikuisen kanssa. Paistoluvalla saat tulostettavat kaavat ja kokoamisohjeet.',
+    'Check the sheets, measurements and engraving settings with an adult. A baking permit gives you printable templates and assembly instructions.',
+  ],
+  heroStart: ['Piirroksesta', 'From sketch to'],
+  heroEnd: ['piparitaloksi', 'gingerbread'],
+  heroIntro: [
+    'Valitse kuva piirroksestasi. Muru auttaa tekemään siitä 3D-mallin ja tulostettavat kaavat.',
+    'Choose a photo of your drawing. Crumb will help turn it into a 3D model and printable baking templates.',
+  ],
+  choose: ['Valitse kuva', 'Choose image'],
+  dropHint: ['tai pudota kuva tähän', 'or drop your image here'],
+  newDrawing: ['Uusi piirros', 'New drawing'],
+  resume: ['Jatka nykyistä mallia', 'Resume your model'],
+  gallery: ['Kokeile esimerkkitaloa', 'Try an example house'],
+  instant: ['Avaa valmis 3D-malli heti', 'Open a ready-made 3D model instantly'],
+  robotHouse: ['Robottitalo', 'Robot House'],
+  starHouse: ['Tähtitutka', 'Star Radar'],
+  finHouse: ['Haievämökki', 'Shark-Fin Cottage'],
+  launchHouse: ['Tähtien lentokatto', 'Star Launch Deck'],
+  previewDrawing: ['Tarkista piirros', 'Check your drawing'],
+  changeImage: ['Vaihda kuva', 'Change image'],
+  removeImage: ['Poista kuva', 'Remove image'],
+  wishes: ['Toiveet Murulle', 'Notes for Crumb'],
+  optionalField: ['valinnainen', 'optional'],
+  wishHint: ['Esim. Tee katolle terassi ja lisää tikkaat oikealle.', 'For example, add a rooftop terrace and a ladder on the right.'],
+  submit: ['Luo 3D-malli', 'Create 3D model'],
+  startHint: [
+    'Kun luot mallin, piirros ja toiveesi lähetetään Codexille. Mallinnus kestää muutaman minuutin.',
+    'Creating the model sends your drawing and notes to Codex. It takes a few minutes.',
+  ],
+  modelInProgress: ['Mallinnus voi kestää muutaman minuutin.', 'Modelling can take a few minutes.'],
+  stopTurn: ['Keskeytä', 'Cancel processing'],
+  stopping: ['Keskeytetään…', 'Cancelling…'],
+  cancelled: ['Käsittely keskeytetty.', 'Processing cancelled.'],
+  cancelFailed: ['Keskeytys epäonnistui. Yritä uudelleen.', 'Couldn’t cancel. Try again.'],
+  modelHeading: ['Oma piparitalo', 'Your gingerbread house'],
+  openFiles: ['Siirry kaavoihin', 'Go to templates'],
+  returnModel: ['Takaisin malliin', 'Back to model'],
+  filesHeading: ['Kaavat ja ohjeet', 'Templates and instructions'],
+  filesIntro: [
+    'Tarkista mitat ja asetukset aikuisen kanssa ennen lataamista.',
+    'Review the measurements and settings with an adult before downloading.',
+  ],
+  checkMeasurements: ['Tarkista mitat', 'Review measurements'],
+  sendChanges: ['Lähetä muutospyyntö', 'Send change request'],
+  editOptions: ['Muutosten asetukset', 'Change options'],
+  original: ['Alkuperäinen piirros', 'Original drawing'],
+  chooseDrawing: ['Valitse ensin kuva piirroksestasi.', 'Choose an image of your drawing first.'],
   imageHint: ['PNG, JPEG tai WebP · enintään 5 Mt', 'PNG, JPEG or WebP · up to 5 MB'],
   codexNote: [
     'Codex saa luonnoksen, toiveesi ja mallinäkymät.',
@@ -341,6 +417,7 @@ const entries = {
   interpret: ['Tulkitse luonnos', 'Interpret the sketch'],
   drawingStage: ['Muru piirtää taloa…', 'Crumb is drawing the house…'],
   repairing: ['Muru sovittaa paloja uudelleen…', 'Crumb is adjusting the pieces to fit…'],
+  fitAttempt: ['Muru sovittaa paloja, kierros {n}…', 'Crumb is adjusting the fit, round {n}…'],
   reviewing: [
     'Muru vertaa koottua taloa luonnokseesi…',
     'Crumb is comparing the assembled house with your sketch…',
@@ -555,6 +632,10 @@ const entries = {
 };
 export const keys = Object.keys(entries);
 export const t = (lang, key, args = {}) => {
+  if (/^F[1-9]\d?-TREE$/.test(key)) return t(lang, 'firTree');
+  if (/^F[1-9]\d?-PROP$/.test(key)) return t(lang, 'firBrace');
+  const face = /^F[1-9]\d?-(T[1-4]|W[1-8])$/.exec(key);
+  if (face) return t(lang, face[1][0] === 'T' ? 'pyramidFacet' : 'octagonWall', { n: face[1][1] });
   if (/^P[1-9][0-9]?-[AB]$/.test(key)) return t(lang, key.endsWith('A') ? 'cutProfile' : 'buttress');
   const part = /^F[1-9][0-9]?-(F|B|L|R|C)$/.exec(key);
   if (part)

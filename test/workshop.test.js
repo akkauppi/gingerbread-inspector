@@ -303,7 +303,8 @@ test('1:1 paper geometry, A4 tiling, 50 mm scale check, A3 title block and assem
 });
 test('every centralized string resolves in both workshop languages', () => {
   for (const k of keys) for (const lang of ['fi', 'en']) assert.ok(t(lang, k).length > 0);
-  assert.equal(t('fi', 'submit'), 'Lähetä luonnos');
+  assert.equal(t('fi', 'choose'), 'Valitse kuva');
+  assert.equal(t('fi', 'submit'), 'Luo 3D-malli');
   assert.equal(t('en', 'permit'), 'Issue baking permit');
 });
 
@@ -720,4 +721,105 @@ test('direct edits preserve other shapes and markings, including earlier design 
     'badDesign',
   );
   assert.deepEqual(current, before);
+});
+
+test('pyramid faces share one apex and tub walls close around their level support', () => {
+  const deck = { id: 'F1', on: 'ground', x: 0, z: 0, width: 140, depth: 60, height: 45,
+    walls: 'closed', lid: true, detail: 'plain' };
+  const roof = { ...deck, id: 'F2', on: 'F1-C', x: -30, width: 52, depth: 44, height: 27,
+    walls: 'pyramid', lid: false };
+  const tub = { ...roof, id: 'F3', x: 40, width: 38, depth: 38, height: 19, walls: 'octagon', detail: 'hoops' };
+  const design = { ...d, base: 'free', forms: [deck, roof, tub] };
+  const ev = evaluate(design, s);
+  const faces = ev.parts.filter(p => p.frame.id === roof.id), walls = ev.parts.filter(p => p.frame.id === tub.id);
+  assert.equal(faces.length, 4);
+  assert.equal(walls.length, 8);
+  const ts = ev.parts.map((_, i) => i % 2 ? s.minT : s.maxT);
+  const point = (p, i) => world(design, p, p.outline[i], ts, false);
+  const same = (a, b) => a.forEach((v, i) => near(v, b[i]));
+  for (const [i, face] of faces.entries()) {
+    assert.equal(face.outline.length, 3);
+    same(point(face, 0), point(faces[0], 0));
+    same(point(face, 1), point(faces[(i + 1) % 4], 2));
+    near(point(face, 0)[1] - point(face, 1)[1], roof.height);
+    near(point(face, 1)[1], deck.height + ts[ev.parts.findIndex(p => p.id === 'F1-C')]);
+  }
+  for (const [i, wall] of walls.entries()) {
+    same(point(wall, 1), point(walls[(i + 1) % 8], 0));
+    assert.equal(wall.lines.length, 2);
+  }
+  for (const f of [roof, tub]) {
+    const moved = structuredClone(design);
+    moved.forms.find(p => p.id === f.id).x = (deck.width / 2 + d.eave) - f.width / 2;
+    issue(() => evaluate(moved, s), 'formEdge');
+  }
+});
+
+test('a square pyramid bears directly on four walls across stock thicknesses', () => {
+  const room = { id: 'F1', on: 'ground', x: -3, z: 7, width: 54, depth: 44, height: 29,
+    walls: 'closed', lid: false, detail: 'plain' };
+  const roof = { ...room, id: 'F2', on: 'F1', x: 0, z: 0, width: 50, depth: 50, height: 30, walls: 'pyramid' };
+  const design = { ...d, base: 'free', forms: [room, roof] };
+  const { parts } = evaluate(design, s);
+  assert.equal(parts.length, 8);
+  assert.ok(parts.every(p => p.frame.role !== 'cap'));
+  for (const thickness of [s.minT, s.maxT, s.mockT / s.scale]) {
+    const ts = parts.map(() => thickness);
+    for (const [i, suffix] of ['F', 'R', 'B', 'L'].entries()) {
+      const wall = parts.find(p => p.id === 'F1-' + suffix);
+      const face = parts.find(p => p.id === 'F2-T' + (i + 1));
+      const edge = world(design, face, [face.w / 2, face.h], ts, false);
+      const axis = i % 2 ? 0 : 2;
+      const limits = [false, true].map(outer => world(design, wall, [wall.w / 2, 0], ts, outer));
+      near(edge[1], limits[0][1]);
+      const bounds = limits.map(v => v[axis]);
+      assert.ok(edge[axis] >= Math.min(...bounds) && edge[axis] <= Math.max(...bounds));
+    }
+  }
+  for (const edit of [{ width: 60 }, { depth: 60 }, { x: 4 }])
+    issue(() => evaluate({ ...design, forms: [room, { ...roof, ...edit }] }, s), 'roofRim');
+  issue(() => evaluate({ ...design, forms: [{ ...room, lid: true }, roof] }, s), 'roofRim');
+});
+
+test('round engravings keep one physical radius in rotated sheets and front elevation', () => {
+  const design = { ...d, facade: 'plain', circleMarks: [{ target: 'G1', x: .5, y: .65, diameter: 32 }] };
+  const piece = panels(design).find(p => p.id === 'G1');
+  const circle = piece.circles[0];
+  assert.equal(circle.r, 16);
+  for (const rot of [true, false]) {
+    const item = { id: piece.id, x: 5, y: 8, rot };
+    const sheet = { width: 200, height: 200, items: [item] };
+    const [[x, y]] = placePoints([[circle.x, circle.y]], piece, item, s.scale);
+    const xml = fabrication(sheet, [piece], s);
+    assert.ok(group(xml, 'ENGRAVE').includes(`<circle cx="${round(x)}" cy="${round(y)}" r="${round(16 * s.scale)}"/>`));
+    assert.ok(!group(xml, 'CUT').includes('<circle'));
+    assert.match(group(fabrication(sheet, [piece], { ...s, mode: 'fill' }), 'ENGRAVE'), /fill-rule="evenodd"/);
+  }
+  const ev = evaluate(design, s);
+  const front = projectFaces(design,ev.parts,ev.parts.map(() => 6),0,0).find(f => f.id === 'G1' && f.type === 'front');
+  const loop = front.lines.at(-1);
+  for (const axis of [0,1]) {
+    const coords = loop.map(pt => pt[axis]);
+    near(Math.max(...coords) - Math.min(...coords), 32);
+  }
+  issue(() => evaluate({ ...design, circleMarks: [{ ...design.circleMarks[0], x: 0 }] }, s), 'clearance');
+});
+
+test('a fir stands on its trunk with a rear brace entirely behind the face', () => {
+  const floor = { id:'F1', on:'ground', x:0, z:0, width:110, depth:65, height:45, walls:'closed', lid:true, detail:'plain' };
+  const fir = { ...floor, id:'F2', on:'F1-C', x:5, z:0, width:64, depth:20, height:60, walls:'fir', lid:false };
+  const design = { ...d, base:'free', forms:[floor,fir] };
+  const ev = evaluate(design, s);
+  const tree = ev.parts.find(p => p.id === 'F2-TREE'), brace = ev.parts.find(p => p.id === 'F2-PROP');
+  assert.equal(tree.h,60);
+  for (const thickness of [s.minT,s.maxT,s.mockT/s.scale]) {
+    const ts = ev.parts.map(() => thickness);
+    const foot = world(design,tree,[tree.w/2,tree.h],ts,false);
+    const joint = world(design,brace,[0,brace.h],ts,false);
+    assert.deepEqual(foot,joint);
+    const far = world(design,brace,[brace.w,brace.h],ts,false);
+    near(foot[2]-far[2],20);
+  }
+  issue(() => evaluate({ ...design, forms:[floor,{ ...fir,z:-40 }] }, s), 'formEdge');
+  issue(() => evaluate({ ...design, forms:[floor,{ ...fir,width:30 }] }, s), 'formNarrow');
 });

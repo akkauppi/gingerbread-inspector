@@ -64,7 +64,10 @@ try {
       height: Math.max(...ys) - Math.min(...ys),
     };
   });
-  const window = bounds.find((b) => b.points >= 7 && b.width / b.height > 0.72 && b.width / b.height < 1.38);
+  const circle = front.circles?.find((c) => c.r * 2 > front.w * 0.08);
+  const window = circle
+    ? { bottom: circle.y + circle.r }
+    : bounds.find((b) => b.points >= 7 && b.width / b.height > 0.72 && b.width / b.height < 1.38);
   assert.ok(window, 'The gable has a round engraved window.');
   assert.ok(
     bounds.some((b) => b.top > window.bottom && b.height > b.width && b.width > front.w * 0.08),
@@ -123,7 +126,7 @@ try {
     });
     try {
       const page = await browser.newPage({ viewport: { width: 1380, height: 1040 }, deviceScaleFactor: 1 });
-      await page.goto(url.replace('/api/', '/'));
+      await page.goto(url.replace('/api/', '/#model'));
       await page.locator('#en').click();
       await page.locator('#viewport [data-renderer]').waitFor();
       await page.locator('#viewport').focus();

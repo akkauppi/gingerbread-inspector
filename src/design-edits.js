@@ -8,6 +8,7 @@ export const editableFields = [
   'opening',
   'roofline',
   'secret',
+  'circleMarks',
 ];
 export const partDimensions = ['x', 'z', 'width', 'depth', 'height'];
 
@@ -39,6 +40,8 @@ export function applyDesignEdits(current, edits) {
         if (index < 0) fail('editMissingPart', { id: edit.id });
         if (edit.op === 'removePart') {
           list.splice(index, 1);
+          if (design.circleMarks)
+            design.circleMarks = design.circleMarks.filter(m => !m.target.startsWith(edit.id + '-'));
           if (design.sketchMarks)
             design.sketchMarks = design.sketchMarks.filter((m) => !m.target.startsWith(edit.id + '-'));
         } else {

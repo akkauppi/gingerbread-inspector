@@ -86,8 +86,9 @@ function fit(p, sheet, stock, scale) {
         ys.add(y - h - g);
       }
     }
+    const columns = [...xs].sort((a, b) => a - b);
     search: for (const y of [...ys].sort((a, b) => a - b))
-      for (const x of [...xs].sort((a, b) => a - b)) {
+      for (const x of columns) {
         if (x < m - 1e-8 || y < m - 1e-8 || x + w > W - m + 1e-8 || y + h > H - m + 1e-8) continue;
         const item = { id: p.id, x, y, w, h, rot };
         item.poly = placePoints(p.outline, p, item, scale);

@@ -1,5 +1,5 @@
 import { t, partName } from './strings.js';
-import { round, dimensions, motifs, roofProfiles, profileName, secrets } from './geometry.js';
+import { round, dimensions, motifs, roofProfiles, profileName, secrets, panels } from './geometry.js';
 import { projectFaces } from './views.js';
 import { modelView, flatView } from './model.js';
 const app = document.querySelector('#app');
@@ -12,10 +12,11 @@ let lang = localStorage.getItem('desk-language') === 'en' ? 'en' : 'fi',
   showMark = true;
 let thickness = 'nominal',
   angles = { yaw: 0.67, pitch: 0.42 },
-  dispose,
+  viewer,
   working = '',
   notice = null,
   selected = null,
+  brief = '',
   request = '',
   allowResize = false,
   allowHole = false;
@@ -26,6 +27,16 @@ let drawer = false,
   dirty = false,
   guide = true,
   download = '';
+let page = 'drawing';
+let turnId = null;
+let stopping = false;
+let reading = false;
+let exampleDrawings;
+const steps = [
+  ['drawing', 'stepDrawing', 'helpDrawing'],
+  ['model', 'stepModel', 'helpModel'],
+  ['files', 'stepFiles', 'helpFiles'],
+];
 const tr = (key, args) => t(lang, key, args),
   h = (value) =>
     String(value ?? '').replace(
@@ -37,6 +48,12 @@ const dims = (arr) =>
   arr.map((n) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(n)).join(' × ') + ' mm';
 const mono = (n) => String(n).padStart(2, '0');
 const iconPaths = {
+  help: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 0 1 6 0c0 2-3 2-3 5m0 3h.01',
+  plus: 'M5 12h14M12 5v14',
+  cross: 'm6 6 12 12M6 18 18 6',
+  right: 'M3 12h17m-7-7 7 7-7 7',
+  left: 'M21 12H4m7-7-7 7 7 7',
+  send: 'M21 3 3 10l8 3 3 8zM11 13 21 3',
   upload: 'M4 16v4h16v-4M12 16V4m-5 5 5-5 5 5',
   chat: 'M4 5h16v12H9l-5 4z',
   undo: 'm9 6-5 5 5 5m-4-5h10a5 5 0 0 1 5 5',
@@ -105,11 +122,11 @@ const select = (id, key, values, val) =>
     .join('') +
   '</select></label>';
 let showProposal = true;
-function silhouette(ev, d) {
+function silhouette(ev, d, thickness = state.settings.minT) {
   const faces = projectFaces(
     d,
     ev.parts,
-    ev.parts.map(() => state.settings.minT),
+    ev.parts.map(() => thickness),
     0.57,
     0.35,
   );
@@ -122,7 +139,12 @@ function silhouette(ev, d) {
     '<svg aria-hidden="true" viewBox="' +
     [left - 3, top - 3, Math.max(...xs) - left + 6, Math.max(...ys) - top + 6].join(' ') +
     '">' +
-    faces.map((f) => '<polygon points="' + f.points.map(([x, y]) => x + ',' + y).join(' ') + '"/>').join('') +
+    faces.map((f) => {
+      const points = (line) => line.map(([x, y]) => round(x) + ',' + round(y)).join(' ');
+      const surface = f.type === 'edge' ? 'edge' : f.id.startsWith('R') ? 'roof' : 'wall';
+      return '<polygon class="' + surface + '" points="' + points(f.points) + '"/>' +
+        f.lines.map((l) => '<polyline points="' + points(l) + '"/>').join('');
+    }).join('') +
     '</svg>'
   );
 }
@@ -132,6 +154,7 @@ function visibleHouse() {
 function chatChoices() {
   if (selected) return '';
   const hints = visibleHouse().nextIdeas ?? [];
+  if (!hints.length && state.proposal) return '';
   if (!hints.length)
     return btn('snow', 'addSnow', 'snow', 'chip') + btn('circuits', 'addCircuits', 'circuit', 'chip');
   return hints
@@ -167,7 +190,7 @@ function pitchCard() {
     pick(false, state.evaluation) +
     pick(true, p.evaluation) +
     '</div>' +
-    delta(p.delta) +
+    '<details class="changeRecord"><summary>' + h(tr('changeRecord')) + '</summary>' + delta(p.delta) + '</details>' +
     '<div class="actions">' +
     (p.study ? '<p>' + h(tr('studyOnly')) + '</p>' : btn('accept', 'keepIdea', 'check', 'primary')) +
     btn('discardIdea', 'keepCurrent', '', 'minor') +
@@ -386,55 +409,211 @@ function badge() {
     h(tr(state.settings.confirmed && state.settings.layersConfirmed ? 'measured' : 'demo'))
   );
 }
-function render() {
-  dispose?.();
-  dispose = null;
-  document.documentElement.lang = lang;
-  document.title = tr('title');
-  const displayed = visibleHouse();
-  const ev = displayed.evaluation,
-    s = state.settings,
-    flat = view === 'flat',
-    sketchSrc = selected || displayed.image;
-  const message = notice ? tr(notice.code, notice.args) : '';
-  app.innerHTML = `
-    <header class="mast"><div class="wrap mastinner"><div class="brand"><img src="/icon.svg" width="32" height="37" alt=""><span>${h(tr('office'))}</span></div><div class="lang" aria-label="Suomi / English"><button id="fi" lang="fi" aria-pressed="${lang === 'fi'}">FI</button><button id="en" lang="en" aria-pressed="${lang === 'en'}">EN</button></div></div></header>
-    <div class="wrap"><div class="pageTitle"><div><div class="eyebrow"><span class="dash"></span>${h(tr('desk'))}</div><h1>${h(tr('title'))}</h1><p>${h(tr('intro'))}</p></div><div class="fileStamp"><strong>PP–007</strong><span>${h(tr('case'))}</span></div></div>
-    <section class="workgrid"><article class="card sketchCard"><div class="cardHead"><h2>${h(tr('sketch'))}</h2></div>
-    <div class="sketchBody"><div class="sketchPaper"><img id="sketch-img" src="${h(sketchSrc)}" alt="${h(tr(sketchSrc === '/example.png' ? 'example' : 'ownSketch'))}"><span class="tape"></span><span class="photoCaption">${h(tr(sketchSrc === '/example.png' ? 'example' : 'ownSketch'))}</span></div>
-    <div class="actions">${btn('submit', 'submit', 'upload', 'primary')}${btn('choose', 'choose', '', 'minor')}<input hidden type="file" id="upload" accept="image/png,image/jpeg,image/webp"></div>
-    <small class="hint">${h(tr('imageHint'))} · ${h(tr('codexNote'))}</small></div>
-    <div class="chat"><div class="chatTitle">${ico('chat')}<h3>${h(tr('inspector'))}</h3></div><div class="log">${state.history.map((r) => `${r.request ? '<p class="userline"><b>' + h(tr('you')) + '</b> ' + h(bi(r.request)) + '</p>' : ''}<div class="minute"><span class="insignia">M</span><div><b>${h(tr('inspectorName'))}</b><p>${h(bi(r.verdict))}</p>${r.delta ? '<details class="changeRecord"><summary>' + h(tr('changeRecord')) + '</summary>' + delta(r.delta) + '</details>' : ''}</div></div>`).join('')}</div>
-    <div class="choices">${chatChoices()}${btn('surprise', 'surprise', 'snow', 'chip surprise')}</div>
-    <label class="sr" for="request">${h(tr('requestLabel'))}</label><textarea rows="2" maxlength="1500" id="request" placeholder="${h(tr(selected || state.history.at(-1)?.event === 'initial' ? 'sketchBrief' : 'placeholder'))}">${h(request)}</textarea>
-    <div class="actions">${btn('revise', 'request', 'chat', 'secondary')}${btn('undo', 'undo', 'undo', 'minor', state.canUndo ? '' : 'disabled')}</div>
-    <details class="permissions"><summary>${h(tr('resize'))} / ${h(tr('opening'))}</summary>${check('allowResize', 'resize', allowResize)}${check('allowHole', 'allowHole', allowHole)}</details></div></article>
-    <article class="card modelCard"><div class="cardHead"><h2>${h(tr('model'))}</h2><span class="folio">${h(tr('revision'))} ${mono(state.revision)}</span></div>
-    ${pitchCard()}${ev.issue ? '<p class="fitIssue">' + h(tr(ev.issue.code, ev.issue.args)) + '</p>' : ''}<div class="viewTabs">${['assembled', 'exploded', 'flat'].map((v, i) => btn(v, v, ['cube', 'explode', 'flat'][i], 'tab', 'aria-pressed="' + (view === v) + '"')).join('')}</div>
-    <div class="board"><div class="boardTag">PP–007 <span>/</span> R${mono(state.revision)}</div><span class="reg tl"></span><span class="reg tr"></span><span class="reg bl"></span><span class="reg br"></span>
+function hasModel() {
+  return state.proposal || state.history.at(-1)?.event !== 'initial';
+}
+
+function header() {
+  const active = steps.findIndex(([id]) => id === page);
+  const links = steps.map(([id, label], index) => {
+    const current = index === active;
+    const complete = index < active;
+    const unavailable = (index > 0 && (!hasModel() || selected)) || (id === 'files' && state.proposal);
+    return `<button id="step-${id}" ${current ? 'aria-current="step"' : ''}
+      ${unavailable || turnId ? 'disabled' : ''}>
+      <span class="stepIndex">${complete ? ico('check', 16) : index + 1}</span>${h(tr(label))}
+    </button>`;
+  }).join('<span class="connector"></span>');
+  return `<header class="mast"><div class="wrap mastinner">
+    <button id="home" class="brand" ${turnId ? 'disabled' : ''}><img src="/icon.svg" width="38" height="42" alt="">${h(tr('title'))}</button>
+    <nav class="steps" aria-label="${h(tr('steps'))}">${links}</nav>
+    <div class="utilities">
+      <button id="help" aria-label="${tr('help')}" title="${tr('help')}">${ico('help', 21)}<span>${tr('help')}</span></button>
+      <div class="lang" role="group" aria-label="Suomi / English">${['fi', 'en'].map((l) =>
+        `<button id="${l}" lang="${l}" aria-label="${l === 'fi' ? 'Suomi' : 'English'}" aria-pressed="${lang === l}">${l.toUpperCase()}</button>`).join('')}</div>
+    </div>
+  </div></header>
+  <dialog id="instructions" aria-labelledby="helpTitle">
+    <div class="cardHead"><h2 id="helpTitle">${tr('help')}</h2>
+      <button id="closeHelp" aria-label="${tr('close')}">${ico('cross', 22)}</button></div>
+    <ol>${steps.map(([, label, detail]) =>
+      `<li><b>${tr(label)}</b><p>${tr(detail)}</p></li>`).join('')}</ol>
+  </dialog>`;
+}
+
+function gallery() {
+  const examples = [
+    ['example', 'robotHouse'], ['sharkArchive', 'finHouse'],
+    ['archive', 'starHouse'], ['starWorks', 'launchHouse'],
+  ];
+  return `<section class="gallery">
+    <h2>${tr('gallery')}</h2>
+    <div class="examples">${examples.map(([id, key]) =>
+      `<button id="${id}" class="example" title="${tr('instant')}">
+        <span class="mini">${exampleDrawings[id]}</span>
+        <span>${tr(key)}</span>${ico('right', 19)}
+      </button>`).join('')}</div>
+  </section>`;
+}
+
+function drawingPage() {
+  const input = '<input hidden type="file" id="upload" accept="image/png,image/jpeg,image/webp">';
+  if (selected) {
+    return `${input}
+      <section class="review">
+        <div class="previewPaper"><img id="sketch-img" src="${selected.src}" alt="${tr('ownSketch')}"></div>
+        <div class="brief">
+          <h1>${tr('previewDrawing')}</h1>
+          <div class="filename">${ico('file')}<span>${h(selected.name)}</span></div>
+          <div class="actions fileActions">
+            ${btn('choose','changeImage','upload','minor')}
+            ${btn('removeImage','removeImage','cross','minor')}
+          </div>
+          <label for="request">${tr('wishes')} <span>(${tr('optionalField')})</span></label>
+          <textarea id="request" rows="3" maxlength="1500" placeholder="${tr('wishHint')}">${h(brief)}</textarea>
+          <details class="permissions"><summary>${tr('editOptions')}</summary>${check('allowHole','allowHole',allowHole)}</details>
+          ${turnId ? progress() : `<p class="hint">${tr('startHint')}</p>
+            ${btn('submit','submit','cube','primary large', reading ? 'disabled' : '')}`}
+        </div>
+      </section>
+      ${turnId ? '' : toolsPanel()}`;
+  }
+  return `${input}
+    <section class="hero">
+      <div class="welcome">
+        <h1>${tr('heroStart')} <em>${tr('heroEnd')}</em></h1>
+        <p>${tr('heroIntro')}</p>
+        <button id="choose" class="drop" ${reading ? 'disabled' : ''}>
+          <span class="primary large">${ico('upload',21)}${tr('choose')}</span>
+          <span class="dropHint">${tr('dropHint')}</span>
+          <span class="formats">${tr('imageHint')}</span>
+        </button>
+        ${hasModel() ? btn('resume','resume','undo','resume') : ''}
+      </div>
+      <img class="heroArt" src="/workshop.webp" alt="" width="1448" height="1086" fetchpriority="high">
+    </section>
+    ${state.proposal ? '' : gallery()}`;
+}
+
+function progress() {
+  return `<div class="progress">
+    <span class="spinner" aria-hidden="true"></span>
+    <div role="status"><b id="progressLabel">${tr(working)}</b>
+    <p>${tr('modelInProgress')}</p></div>
+    ${btn('stop', stopping ? 'stopping' : 'stopTurn', 'cross', 'stop', stopping ? 'disabled' : '')}
+  </div>`;
+}
+
+function toolsPanel() {
+  return `<div class="tools">
+    ${!state.proposal && page !== 'files' ? `<section class="card drawer"><button id="toggleManual" aria-expanded="${manual}"><span>${ico('edit', 21)}<b>${h(tr('manual'))}</b></span>${ico('arrow')}</button>${manual ? manualForm() : ''}</section>` : ''}
+    <section class="card drawer"><button id="toggleSheets" aria-expanded="${drawer}"><span>${ico('ruler', 21)}<b>${h(tr('sheets'))}</b><small>${badge()}</small></span>${ico('arrow')}</button>${drawer ? settingsForm() : ''}</section>
+  </div>`;
+}
+
+function sketchCard(displayed) {
+  const sketch = displayed.image;
+  const sketchLabel = tr(sketch === '/example.png' ? 'example' : 'original');
+  const history = sketch === state.image ? state.history : [];
+  const entry = (r) => `
+    ${r.request ? '<p class="userline">' + h(bi(r.request)) + '</p>' : ''}
+    <div class="minute"><b>${h(tr('inspectorName'))}</b><p>${h(bi(r.verdict))}</p>
+      ${r.delta ? '<details class="changeRecord"><summary>' + h(tr('changeRecord')) + '</summary>' + delta(r.delta) + '</details>' : ''}
+    </div>`;
+  return `<article class="card sketchCard">
+    <details class="source" open>
+      <summary>${h(sketchLabel)}</summary>
+      <div class="sketchPaper"><img id="sketch-img" src="${h(sketch)}" alt="${h(sketchLabel)}"></div>
+    </details>
+    <div class="chat">
+      <div class="chatTitle">${ico('chat', 20)}<h2>${h(tr('inspector'))}</h2></div>
+      ${history.length > 1 ? `<details class="earlier"><summary>${tr('earlier')}</summary>
+        <div class="log">${history.slice(0, -1).map(entry).join('')}</div></details>` : ''}
+      ${history.length ? entry(history.at(-1)) : ''}
+      <div class="choices">${chatChoices()}</div>
+      <label class="sr" for="request">${h(tr('requestLabel'))}</label>
+      <textarea rows="3" maxlength="1500" id="request" placeholder="${h(tr('placeholder'))}">${h(request)}</textarea>
+      <div class="actions">${btn('revise','sendChanges','send','primary', request.trim() ? '' : 'disabled')}${btn('undo','undo','undo','minor', state.canUndo && !state.proposal ? '' : 'disabled')}</div>
+      <details class="permissions"><summary>${tr('editOptions')}</summary>${check('allowResize', 'resize', allowResize)}${check('allowHole', 'allowHole', allowHole)}</details>
+      ${btn('surprise','surprise','snow','surprise')}
+    </div>
+  </article>`;
+}
+
+function modelCard(displayed) {
+  const ev = displayed.evaluation, s = state.settings, flat = view === 'flat';
+  return `<article class="card modelCard">
+    ${pitchCard()}${ev.issue ? '<p class="fitIssue">' + h(tr(ev.issue.code, ev.issue.args)) + '</p>' : ''}
+    <div class="viewTabs">${['assembled','exploded','flat'].map((v,i) =>
+      btn(v, v, ['cube','explode','flat'][i], 'tab', 'aria-pressed="' + (view === v) + '"')).join('')}</div>
+    <div class="board ${flat ? 'flat' : ''}">
     <div id="viewport">${flat ? (ev[kind].length ? flatView(ev, s, kind, sheet, showCut, showMark) : '<p>' + h(tr('noLayout')) + '</p>') : ''}</div></div>
     <div class="modelTools">${flat ? '<div class="actions">' + ['food', 'laser'].map((k) => btn('stock-' + k, k, '', 'tab', 'aria-pressed="' + (k === kind) + '"')).join('') + '<select id="sheet" aria-label="' + tr('sheet') + '">' + ev[kind].map((board, i) => '<option value="' + i + '" ' + (sheet === i ? 'selected' : '') + '>' + tr('sheet') + ' ' + (i + 1) + ' / ' + ev[kind].length + ' · ' + dims([board.width, board.height]) + '</option>').join('') + '</select></div>' + check('showCut', 'cut', showCut) + check('showMark', 'engrave', showMark) : '<span>' + ico('orbit') + h(tr('orbit')) + '</span><button class="iconBtn" id="resetView" title="' + tr('resetView') + '" aria-label="' + tr('resetView') + '">' + ico('reset') + '</button>'}</div>
     <div class="metrics"><div><span>${h(tr('parts'))}</span><b>${mono(ev.parts.length)}</b></div><div><span>${h(tr('foodStock'))}</span><b>${ev.food.length ? mono(ev.food.length) : '—'}</b></div><div><span>${h(tr('laserStock'))}</span><b>${ev.laser.length ? mono(ev.laser.length) : '—'}</b></div></div>
     ${displayed.otherTitle && (!state.proposal || showProposal) ? '<div class="otherDesign"><button id="alternative" class="minor">' + ico('cube') + h(tr('compareOther', { title: bi(displayed.otherTitle) })) + '</button></div>' : ''}
     <div class="observations"><div><b>${h(tr('features'))}</b><p>${h(bi(displayed.features))}</p></div><div><b>${h(tr('assumptions'))}</b><p>${h(bi(displayed.assumptions))}</p></div></div>
-    <details class="modelDetails"><summary>${h(tr('modelInfo'))}</summary>${select('thickness', 'thickness', ['thin', 'nominal', 'thick', 'mixed', 'mock'], thickness)}<p>${h(bi(displayed.title))}</p><p>${h(tr('outside'))} · ${dims(ev.structure.low)} – ${dims(ev.structure.high)}</p><p>${h(tr('body'))} · ${ev.structure.body ? dims(ev.structure.body) : '—'}</p><p>${h(tr('laser'))} · ${dims(ev.structure.mockOutside)}</p><p>${h(tr('tolerance'))} · ${h(tr('minOverhang'))} ${ev.structure.food.overhang == null ? '—' : round(ev.structure.food.overhang) + ' mm'}. ${h(tr('fitNote'))}</p><table><thead><tr><th>ID</th><th>${tr('parts')}</th><th>${tr('flatDims')}</th></tr></thead><tbody>${ev.parts.map((p) => '<tr><td>' + p.id + '</td><td>' + h(partName(lang, p)) + '</td><td>' + dims([p.w, p.h]) + '</td></tr>').join('')}</tbody></table></details></article></section>
-    <section class="card drawer"><button id="toggleManual" aria-expanded="${manual}"><span>${ico('edit', 22)}<b>${h(tr('manual'))}</b></span>${ico('arrow')}</button>${manual ? manualForm() : ''}</section>
-    <section class="card drawer"><button id="toggleSheets" aria-expanded="${drawer}"><span>${ico('ruler', 22)}<b>${h(tr('sheets'))}</b><small>${badge()}</small></span>${ico('arrow')}</button>${drawer ? settingsForm() : ''}</section>
-    <section class="permit"><div class="permitSeal">${ico('stamp', 36)}</div><div><h2>${h(tr('permitTitle'))}</h2><p>${h(tr('permitHint'))}</p>${check('guide', 'icing', guide)}</div><div>${btn('permit', 'permit', 'stamp', 'red')}${download ? '<a class="download" href="/api/download" download>' + ico('download') + h(tr('download')) + '</a>' : ''}</div></section>
-    <footer><span>${h(tr('office'))} · PP–007</span><div class="actions">${btn('example', 'chooseExample', '', 'minor')}${btn('archive', 'archive', '', 'minor')}${btn('sharkArchive', 'sharkArchive', '', 'minor')}${btn('starWorks', 'starWorks', '', 'minor')}</div></footer></div>
-    <div id="notice" role="status" aria-live="polite" class="${message || working ? 'visible ' : ''}${notice?.bad ? 'bad' : ''}">${h(working ? tr(working) : message)}${message && !working ? '<button id="dismiss" aria-label="' + h(tr('close')) + '">×</button>' : ''}</div>`;
-  if (!flat)
-    dispose = modelView(
-      document.querySelector('#viewport'),
-      displayed.design,
-      ev,
-      s,
-      view,
-      thickness,
-      angles,
-      tr('orbit'),
-    );
-  app.querySelector('.log').scrollTop = app.querySelector('.log').scrollHeight;
+    <details class="modelDetails"><summary>${h(tr('modelInfo'))}</summary>${select('thickness', 'thickness', ['thin', 'nominal', 'thick', 'mixed', 'mock'], thickness)}<p>${h(bi(displayed.title))}</p><p>${h(tr('outside'))} · ${dims(ev.structure.low)} – ${dims(ev.structure.high)}</p><p>${h(tr('body'))} · ${ev.structure.body ? dims(ev.structure.body) : '—'}</p><p>${h(tr('laser'))} · ${dims(ev.structure.mockOutside)}</p><p>${h(tr('tolerance'))} · ${h(tr('minOverhang'))} ${ev.structure.food.overhang == null ? '—' : round(ev.structure.food.overhang) + ' mm'}. ${h(tr('fitNote'))}</p><table><thead><tr><th>ID</th><th>${tr('parts')}</th><th>${tr('flatDims')}</th></tr></thead><tbody>${ev.parts.map((p) => '<tr><td>' + p.id + '</td><td>' + h(partName(lang, p)) + '</td><td>' + dims([p.w, p.h]) + '</td></tr>').join('')}</tbody></table></details>
+  </article>`;
+}
+
+function modelPage() {
+  const displayed = visibleHouse();
+  return `<div class="pageTitle">
+    <div><h1>${state.proposal ? tr('reviewModel') : h(bi(displayed.title) || tr('modelHeading'))}</h1>
+      <span class="revision">${tr('revision')} ${mono(state.revision)}</span></div>
+    <div class="actions">${btn('newDrawing','newDrawing','plus','secondary')}
+      ${state.proposal ? '' : btn('openFiles','openFiles','right','primary')}</div>
+  </div>
+  ${turnId ? progress() : ''}
+  <section class="workgrid">${sketchCard(displayed)}${modelCard(displayed)}</section>
+  ${toolsPanel()}
+  <dialog id="newIdea" aria-labelledby="ideaTitle">
+    <h2 id="ideaTitle">${tr('askIdea')}</h2>
+    <p>${tr('ideaHint')}</p>
+    <div class="actions">
+      ${btn('closeIdea', 'close', '', 'secondary')}
+      ${btn('confirmSurprise', 'createIdea', 'snow', 'primary')}
+    </div>
+  </dialog>`;
+}
+
+function filesPage() {
+  const ready = state.settings.confirmed && state.settings.layersConfirmed;
+  return `<div class="pageTitle">
+    <div><h1>${tr('filesHeading')}</h1><p>${tr('filesIntro')}</p></div>
+    ${btn('returnModel','returnModel','left','secondary')}
+  </div>
+  <section class="permit"><div class="permitSeal">${ico('stamp', 32)}</div>
+    <div><h2>${tr('permitTitle')}</h2><p>${tr('permitHint')}</p>${check('guide','icing',guide)}</div>
+    <div>${btn('permit', ready ? 'permit' : 'checkMeasurements', ready ? 'download' : 'ruler', 'primary')}
+      ${download ? '<a class="download" href="/api/download" download>' + ico('download') + h(tr('download')) + '</a>' : ''}</div>
+  </section>
+  ${toolsPanel()}
+  ${modelCard(state)}`;
+}
+
+function render() {
+  document.documentElement.lang = lang;
+  document.title = tr('title');
+  const message = notice ? tr(notice.code, notice.args) : '';
+  const content = page === 'drawing' ? drawingPage() : page === 'files' ? filesPage() : modelPage();
+  app.innerHTML = `${header()}<div class="wrap content ${page}">${content}</div>
+    <div id="notice" role="status" aria-live="polite" class="${message || (working && !turnId) ? 'visible ' : ''}${notice?.bad ? 'bad' : ''}">${h(turnId ? '' : working ? tr(working) : message)}${message && !working ? '<button id="dismiss" aria-label="' + h(tr('close')) + '">×</button>' : ''}</div>`;
+  const banner = el('notice');
+  if (drawer && el('toggleSheets')) el('toggleSheets').after(banner);
+  else if (selected) app.querySelector('.brief').append(banner);
+  else if (el('choose')) el('choose').after(banner);
+  else app.querySelector('.pageTitle').after(banner);
+  // Keep the 3D canvas and its GPU resources when only the surrounding controls changed.
+  const host = el('viewport');
+  const { design, evaluation } = visibleHouse();
+  const inputs = [design, evaluation, state.settings, view, thickness, angles, tr('orbit')];
+  if (host && view !== 'flat' && viewer && inputs.every((v, i) => v === viewer.inputs[i])) {
+    host.replaceWith(viewer.host);
+  } else {
+    viewer?.dispose();
+    viewer = host && view !== 'flat' ? { host, inputs, dispose: modelView(host, ...inputs) } : null;
+  }
   bind();
 }
 const el = (id) => document.getElementById(id);
@@ -444,24 +623,106 @@ function click(id, fn) {
 function message(code, bad = false, args = {}) {
   notice = { code, bad, args };
   render();
+  el('notice').scrollIntoView({ block: 'nearest' });
 }
-async function action(route, payload, success) {
+function setPage(next) {
+  page = next;
+  history.replaceState(null, '', page === 'drawing' ? location.pathname : '#' + page);
+  drawer = manual = false;
+  sheet = 0;
+  view = next === 'files' ? 'flat' : 'assembled';
+  if (next === 'files') kind = 'food';
+  allowHole = allowResize = false;
+}
+
+function navigate(next) {
   if (working) return;
+  if (dirty) return message('dirty', true);
+  if (next === page) return;
+  notice = null;
+  setPage(next);
+  render();
+  window.scrollTo(0, 0);
+  document.querySelector('h1')?.focus({ preventScroll: true });
+}
+
+async function chooseImage(file) {
+  if (!file || working || reading) return;
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)
+    return message('imageError', true);
+  reading = true;
+  notice = null;
+  render();
+  try {
+    const bitmap = await createImageBitmap(file);
+    const area = bitmap.width * bitmap.height;
+    bitmap.close();
+    if (area > 16000000) throw Error();
+    const src = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    selected = { src, name: file.name };
+  } catch {
+    notice = { code: 'imageError', bad: true };
+  } finally {
+    reading = false;
+    render();
+  }
+  if (selected) {
+    window.scrollTo(0, 0);
+    document.querySelector('h1')?.focus({ preventScroll: true });
+  }
+}
+
+async function cancelTurn() {
+  if (!turnId || stopping) return;
+  const id = turnId;
+  stopping = true;
+  el('stop').disabled = true;
+  el('stop').textContent = tr('stopping');
+  try {
+    const response = await fetch('/api/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ turnId: id }),
+    });
+    if (!response.ok) throw Error();
+  } catch {
+    if (turnId !== id) return;
+    stopping = false;
+    el('stop').disabled = false;
+    el('stop').textContent = tr('stopTurn');
+    el('progressLabel').textContent = tr('cancelFailed');
+  }
+}
+
+async function action(route, payload, success) {
+  if (working || reading) return;
   const inspectTurn = route === 'turn' || route === 'surprise';
-  if (inspectTurn && state.proposal) payload.fromCurrent = !showProposal;
+  if (inspectTurn) {
+    turnId = crypto.randomUUID();
+    payload.turnId = turnId;
+    if (state.proposal) payload.fromCurrent = !showProposal;
+  }
   working = route === 'permit' ? 'packing' : 'working';
   notice = null;
   render();
+  if (turnId) app.querySelector('.progress').scrollIntoView({ block: 'nearest' });
   let listening = true;
+  let focusModel = false;
   const reportProgress = async () => {
     try {
       const response = await fetch('/api/progress');
       if (!response.ok) return;
-      const { stage } = await response.json();
+      const { stage, repairAttempt } = await response.json();
       const label = stage === 'drawing' ? 'drawingStage' : stage;
-      if (listening && ['drawing', 'repairing', 'reviewing'].includes(stage) && working !== label) {
+      if (listening && ['drawing', 'repairing', 'reviewing'].includes(stage)) {
         working = label;
-        el('notice').textContent = tr(label);
+        const status = stage === 'repairing' ? tr('fitAttempt', { n: repairAttempt }) : tr(label);
+        if (el('progressLabel').textContent !== status) el('progressLabel').textContent = status;
       }
     } catch {
       /* The turn itself owns connection errors. */
@@ -475,8 +736,8 @@ async function action(route, payload, success) {
       body: JSON.stringify({ seq: state.seq, lang, ...payload }),
     });
     const result = await response.json();
-    if (!response.ok) {
-      notice = { code: result.code, args: result.args, bad: true };
+    if (!response.ok || result.code === 'cancelled') {
+      notice = { code: result.code, args: result.args, bad: result.code !== 'cancelled' };
       return;
     }
     state = result;
@@ -485,9 +746,11 @@ async function action(route, payload, success) {
     settingsDraft = structuredClone(state.settings);
     designDraft = structuredClone(state.design);
     dirty = false;
-    if (['turn', 'manual', 'example'].includes(route)) {
+    if (inspectTurn || route === 'example' || route === 'manual') {
+      focusModel = page !== 'model' || inspectTurn;
+      setPage('model');
       selected = null;
-      request = '';
+      brief = request = '';
       allowHole = false;
       allowResize = false;
     }
@@ -507,10 +770,24 @@ async function action(route, payload, success) {
     listening = false;
     clearInterval(timer);
     working = '';
+    turnId = null;
+    stopping = false;
     render();
+    if (focusModel) {
+      window.scrollTo(0, 0);
+      document.querySelector('h1')?.focus({ preventScroll: true });
+    } else if (notice) el('notice').scrollIntoView({ block: 'nearest' });
   }
 }
 function bind() {
+  document.querySelector('h1')?.setAttribute('tabindex', '-1');
+  click('help', () => el('instructions').showModal());
+  click('closeHelp', () => el('instructions').close());
+  click('stop', cancelTurn);
+  for (const [step] of steps) click('step-' + step, () => navigate(step));
+  for (const id of ['resume', 'returnModel']) click(id, () => navigate('model'));
+  for (const id of ['home', 'newDrawing']) click(id, () => navigate('drawing'));
+  click('openFiles', () => navigate('files'));
   for (const l of ['fi', 'en'])
     click(l, () => {
       lang = l;
@@ -553,53 +830,52 @@ function bind() {
         fn(e.target.checked);
         if (id.startsWith('show')) render();
       };
-  el('thickness').onchange = (e) => {
+  if (el('thickness')) el('thickness').onchange = (e) => {
     thickness = e.target.value;
     render();
     app.querySelector('.modelDetails').open = true;
   };
-  el('request').oninput = (e) => (request = e.target.value);
-  click('choose', () => el('upload').click());
-  el('upload').onchange = async (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type) || f.size > 5 * 1024 * 1024)
-      return message('imageError', true);
-    try {
-      const im = await createImageBitmap(f);
-      const area = im.width * im.height;
-      im.close();
-      if (area > 16000000) throw Error();
-      const reader = new FileReader();
-      reader.onload = () => {
-        selected = reader.result;
-        message('imageReady');
-      };
-      reader.readAsDataURL(f);
-    } catch {
-      message('imageError', true);
+  if (el('request')) el('request').oninput = (e) => {
+    if (selected) brief = e.target.value;
+    else {
+      request = e.target.value;
+      el('revise').disabled = !request.trim();
     }
   };
+  click('choose', () => el('upload').click());
+  click('removeImage', () => {
+    if (dirty) return message('dirty', true);
+    selected = null;
+    brief = '';
+    allowHole = false;
+    manual = false;
+    notice = null;
+    render();
+    el('choose').focus();
+  });
+  if (el('upload')) el('upload').onchange = (e) => chooseImage(e.target.files[0]);
+  const drop = app.querySelector('.drop, .previewPaper');
+  if (drop) {
+    drop.ondragover = (e) => {
+      e.preventDefault();
+      if (!working && !reading) drop.classList.add('dragging');
+    };
+    drop.ondragleave = () => drop.classList.remove('dragging');
+    drop.ondrop = (e) => {
+      e.preventDefault();
+      drop.classList.remove('dragging');
+      chooseImage(e.dataTransfer.files[0]);
+    };
+  }
   const clean = (fn) => () => (dirty ? message('dirty', true) : fn());
-  const submitSketch = () =>
-    action('turn', {
-      first: true,
-      image: selected || undefined,
-      request: request.trim(),
-      allowResize,
-      allowHole,
-    });
-  click('submit', clean(submitSketch));
-  click(
-    'revise',
-    clean(() =>
-      selected
-        ? submitSketch()
-        : request.trim()
-          ? action('turn', { request, allowResize, allowHole })
-          : message('empty', true),
-    ),
-  );
+  click('submit', clean(() => {
+    if (!selected) return message('chooseDrawing', true);
+    return action('turn', { first: true, image: selected.src, request: brief.trim(), allowHole });
+  }));
+  click('revise', clean(() => {
+    if (!request.trim()) return message('empty', true);
+    return action('turn', { request, allowResize, allowHole });
+  }));
   for (const [i, hint] of (visibleHouse().nextIdeas ?? []).entries())
     click(
       'nextIdea-' + i,
@@ -608,6 +884,7 @@ function bind() {
         // The suggestion is editable before it becomes the child's request.
         request = bi(hint);
         el('request').value = request;
+        el('revise').disabled = false;
         el('request').focus();
       }),
     );
@@ -652,7 +929,7 @@ function bind() {
       if (state.proposal) return message('chooseIdea', true);
       if (!state.settings.confirmed || !state.settings.layersConfirmed) {
         drawer = true;
-        message('confirmError', true);
+        message('confirmError');
         el('toggleSheets').scrollIntoView({ block: 'start' });
         return;
       }
@@ -661,10 +938,9 @@ function bind() {
     }),
   );
   for (const id of ['surprise', 'another'])
-    click(
-      id,
-      clean(() => (selected ? message('pendingImage', true) : action('surprise', {}))),
-    );
+    click(id, clean(() => el('newIdea').showModal()));
+  click('closeIdea', () => el('newIdea').close());
+  click('confirmSurprise', () => action('surprise', {}));
   click(
     'alternative',
     clean(() => (selected ? message('pendingImage', true) : action('alternative', {}))),
@@ -677,7 +953,7 @@ function bind() {
       sheet = 0;
       render();
     });
-  if (manual) {
+  if (el('apply')) {
     for (const item of [...(designDraft.forms ?? []), ...(designDraft.silhouettes ?? [])])
       for (const k of ['x', 'z', 'width', 'depth', 'height'])
         if (el(item.id + '-' + k))
@@ -701,10 +977,10 @@ function bind() {
       };
     click(
       'apply',
-      clean(() => action('manual', { design: designDraft, image: selected }, 'manualSaved')),
+      clean(() => action('manual', { design: designDraft, image: selected?.src }, 'manualSaved')),
     );
   }
-  if (drawer) {
+  if (el('settings-body')) {
     function field(id, obj, key, group) {
       const input = el(id);
       input.oninput = () => {
@@ -767,14 +1043,23 @@ function bind() {
       render();
     });
   }
-  if (working)
-    for (const button of app.querySelectorAll('button,input,textarea,select'))
-      if (!['fi', 'en'].includes(button.id)) button.disabled = true;
+  if (working || reading) {
+    for (const control of app.querySelectorAll('button,input,textarea,select')) {
+      if (control.matches('#fi, #en, #help, #closeHelp, #stop')) continue;
+      if (turnId && control.matches('.tab, #sheet, #showCut, #showMark, #thickness, #resetView')) continue;
+      control.disabled = true;
+    }
+  }
 }
 try {
-  const res = await fetch('/api/state');
-  if (!res.ok) throw Error();
+  const [res, examples] = await Promise.all([fetch('/api/state'), fetch('/api/examples')]);
+  if (!res.ok || !examples.ok) throw Error();
   state = await res.json();
+  exampleDrawings = Object.fromEntries(Object.entries(await examples.json()).map(([key, design]) =>
+    [key, silhouette({ parts: panels(design) }, design, 7)]));
+  if (hasModel() && ['#model', '#files'].includes(location.hash)) {
+    setPage(location.hash === '#files' && !state.proposal ? 'files' : 'model');
+  }
   settingsDraft = structuredClone(state.settings);
   designDraft = structuredClone(state.design);
   render();

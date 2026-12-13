@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { zipSync, strToU8 } from 'fflate';
 import { evaluate, placePoints } from './layout.js';
-import { round, ribbon, world, profileOf } from './geometry.js';
+import { round, ribbon, world, profileOf, inkWidth } from './geometry.js';
 import { projectFaces } from './views.js';
 import { t, partName } from './strings.js';
 
@@ -10,6 +10,7 @@ const pathD = (points, closed) =>
 export function fabrication(sheet, parts, s) {
   const cuts = [],
     marks = [],
+    circles = [],
     perimeters = [];
   for (const item of sheet.items) {
     const p = parts.find((p) => p.id === item.id),
@@ -17,13 +18,25 @@ export function fabrication(sheet, parts, s) {
     for (const h of p.holes) cuts.push(pathD(map(h), true));
     perimeters.push(pathD(map(p.outline), true));
     for (const l of p.lines) marks.push(pathD(map(s.mode === 'fill' ? ribbon(l) : l), s.mode === 'fill'));
+    for (const c of p.circles ?? []) {
+      const [[x, y]] = map([[c.x, c.y]]);
+      if (s.mode === 'line') {
+        circles.push('    <circle cx="' + round(x) + '" cy="' + round(y) + '" r="' + round(c.r * s.scale) + '"/>');
+      } else {
+        const ring = [c.r + inkWidth/2, c.r - inkWidth/2].map(radius => {
+          const r = round(radius * s.scale);
+          return 'M' + round(x-r) + ' ' + round(y) + 'a' + r + ' ' + r + ' 0 1 0 ' + (2*r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2*r) + ' 0Z';
+        }).join(' ');
+        circles.push('    <path d="' + ring + '" fill-rule="evenodd"/>');
+      }
+    }
   }
   const paths = (arr) => arr.map((d) => '    <path d="' + d + '"/>').join('\n');
   const paint =
     s.mode === 'fill'
       ? 'fill="' + s.engrave + '" stroke="none"'
       : 'fill="none" stroke="' + s.engrave + '" stroke-width="0.1"';
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${sheet.width}mm" height="${sheet.height}mm" viewBox="0 0 ${sheet.width} ${sheet.height}">\n  <g id="ENGRAVE" ${paint}>\n${paths(marks)}\n  </g>\n  <g id="CUT" fill="none" stroke="${s.cut}" stroke-width="0.1">\n${paths([...cuts, ...perimeters])}\n  </g>\n</svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${sheet.width}mm" height="${sheet.height}mm" viewBox="0 0 ${sheet.width} ${sheet.height}">\n  <g id="ENGRAVE" ${paint}>\n${[paths(marks), ...circles].filter(Boolean).join('\n')}\n  </g>\n  <g id="CUT" fill="none" stroke="${s.cut}" stroke-width="0.1">\n${paths([...cuts, ...perimeters])}\n  </g>\n</svg>\n`;
 }
 const dark = '#253e32',
   red = '#a44537',
@@ -90,6 +103,10 @@ export function templates(parts, lang, guide) {
           for (const path of [p.outline, ...p.holes]) poly(doc, map(path));
           if (icing) {
             doc.setDrawColor(red);
+            for (const c of p.circles ?? []) {
+              const [[x,y]] = map([[c.x,c.y]]);
+              doc.circle(x, y, c.r);
+            }
             for (const l of p.lines) poly(doc, map(l), false);
           }
           const idpos = map([[p.w * 0.35, p.h * 0.78]])[0];
@@ -195,13 +212,18 @@ function compositePlan(doc, d, parts, ts, k, lang) {
     pz = (z) => 72 + (z - midZ) * k;
   for (const { p, pts } of solids) {
     const b = bounds(pts.map(([x, y, z]) => [x, z])),
-      roof = p.facet || p.frame?.role === 'cap';
+      roof = p.facet || ['cap', 'pyramid'].includes(p.frame?.role);
     doc
       .setLineWidth(roof ? 0.18 : 0.3)
       .setDrawColor(dark)
       .setFillColor(pale)
       .setLineDashPattern(roof ? [1.1, 0.8] : [], 0);
-    if (p.passage) {
+    if (p.frame?.role === 'pyramid' || /-W[1-8]$/.test(p.id)) {
+      const footprint = p.frame.role === 'pyramid'
+        ? p.outline.map((uv) => world(d, p, uv, ts, true))
+        : [pts[0], pts[1], pts[3], pts[2]];
+      poly(doc, footprint.map(([x, , z]) => [px(x), pz(z)]), true, roof ? 'S' : 'FD');
+    } else if (p.passage) {
       const pier = p.passage.pier,
         depth = (b.y1 - b.y0) * k;
       for (const x of [b.x0, b.x1 - pier]) doc.rect(px(x), pz(b.y0), pier * k, depth, 'FD');
@@ -547,6 +569,8 @@ export function packet({
                 tr(ev.parts.some((q) => q.integral === p.id) ? 'integralRim' : 'profilePair'),
             ),
             ...(ev.parts.some((p) => p.passage) ? [tr('passageAssembly')] : []),
+            ...((d.forms ?? []).some((f) => f.walls === 'pyramid') ? [tr('pyramidAssembly')] : []),
+            ...((d.forms ?? []).some((f) => f.walls === 'octagon') ? [tr('octagonAssembly')] : []),
             ...((d.forms ?? []).some((f) => /^R[1-9]/.test(f.on)) ? [tr('formSeat')] : []),
           ]
         : []),

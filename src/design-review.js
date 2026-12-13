@@ -13,10 +13,10 @@ function outline(points, closed) {
 
 // Use the same outward faces, engraving and painter's order as the reference
 // drawings. The reviewer sees the generated house, including its hidden side.
-export async function renderReview(design, ev, settings) {
+export async function renderReview(design, ev, settings, cameras = [[0.48, 0.3], [Math.PI + 0.48, 0.3]]) {
   const thickness = ev.parts.map(() => (settings.minT + settings.maxT) / 2);
-  const views = [0.48, Math.PI + 0.48].map((yaw, i) => {
-    const faces = projectFaces(design, ev.parts, thickness, yaw, 0.3);
+  const views = cameras.map(([yaw, pitch], i) => {
+    const faces = projectFaces(design, ev.parts, thickness, yaw, pitch);
     const points = faces.flatMap((f) => f.points);
     const xs = points.map((p) => p[0]),
       ys = points.map((p) => p[1]);
@@ -89,6 +89,7 @@ export async function reviewDesign({ context, draft, evaluation, alternative, in
       chosen = result.refinement;
     }
   } catch (err) {
+    context.signal?.throwIfAborted();
     console.warn('Using validated design after review:', err.code || err.name);
   } finally {
     await Promise.all(proofs.map((file) => rm(file, { force: true })));

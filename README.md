@@ -15,9 +15,15 @@ npm ci
 npm start
 ```
 
+To keep a drawing and its revisions on a separate desk, run `WORKSHOP_DATA=.workshop/v2 npm start`. Use the same command to reopen that desk.
+
 Open **[http://127.0.0.1:4377](http://127.0.0.1:4377)**. For the live inspector, sign in with `npx codex login` on this machine. Only the server invokes the [official Codex TypeScript SDK](https://developers.openai.com/codex/sdk/). The sketch, request and model views go to the Codex service. A submission produces one house based on the drawing. A chat edit changes the named dimensions, parts or engraving on that house. The desk checks the result against the measured stock and shows structural changes for approval. *Surprise me* asks for alternative designs. The UI starts in Finnish and remembers FI / EN locally.
 
-**Suomeksi.** Aja `npm ci` ja `npm start`. Avaa yllä oleva osoite, valitse luonnos, kirjoita halutessasi toive ja paina **Lähetä luonnos**. Muru tekee kuvasta yhden mallin. Kirjoita esimerkiksi **Lisää katolle yksi 45 mm korkea savupiippu** ja paina **Pyydä muutos**. Tarkista malli, vertaa mittoja ja hyväksy ehdotus. Seuraavaksi voit pyytää siirtämään piippua 10 mm eteenpäin. Ilman Codexia voit avata sivun alareunasta **Tähtien palautusaseman**, **Haievämökin ja suihkulähteen** tai **Tähtitutkan**, aloittaa esimerkkitalosta tai valita oman kuvan, avata **Muokkaa käsin** ja hyväksyä oman tulkintasi. Aikuinen täyttää kohdan **Levyt ja mitat**. **Myönnä paistolupa** lataa ZIP-paketin ja tallentaa sen myös kansioon `output/`.
+Choose **Choose image** or drop a sketch on the first screen. The preview stays in your browser. Check the image, add optional notes, then press **Create 3D model** to send it to Codex. **Cancel processing** stops an active request and keeps your drawing and text ready to try again. Use **Resume your model** to return to the current desk. To explore without Codex, open a ready-made example or use **Edit by hand** under the preview.
+
+**Suomeksi.** Aja `npm ci` ja `npm start`. Avaa yllä oleva osoite ja paina **Valitse kuva**. Tarkista piirros esikatselussa ja kirjoita halutessasi toive. Kuva lähtee Codexille vasta, kun painat **Luo 3D-malli**. Jos painat **Keskeytä**, kuva ja toive säilyvät esikatselussa. Voit myös avata valmiin esimerkkitalon tai valita **Muokkaa käsin** esikatselun alta.
+
+Kirjoita mallin vieressä olevaan kenttään esimerkiksi **Lisää katolle yksi 45 mm korkea savupiippu** ja paina **Lähetä muutospyyntö**. Tarkista malli, vertaa mittoja ja hyväksy ehdotus. Seuraavaksi voit pyytää siirtämään piippua 10 mm eteenpäin. Valitse **Siirry kaavoihin** ja tarkista **Levyt ja mitat** aikuisen kanssa. **Myönnä paistolupa** lataa ZIP-paketin ja tallentaa sen myös kansioon `output/`.
 
 ## Ensimmäinen työpaja · First workshop
 

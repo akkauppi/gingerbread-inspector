@@ -22,6 +22,11 @@ let invalidSize = false,
   releaseTurn,
   turnStarted;
 async function inspector(ctx) {
+  if (!live && ctx.request === 'Cancel this drawing') {
+    await new Promise((resolve, reject) => {
+      ctx.signal.addEventListener('abort', () => reject(ctx.signal.reason), { once: true });
+    });
+  }
   if (ctx.review) {
     assert.ok(ctx.threadId);
     for (const file of [ctx.image, ctx.review.image])
@@ -200,7 +205,7 @@ try {
     const [resp] = await Promise.all([wait, click(id)]);
     const data = await resp.json();
     assert.equal(resp.status(), status, JSON.stringify(data.code || ''));
-    await page.waitForFunction(() => !document.querySelector('#submit')?.disabled);
+    await page.waitForFunction(() => !document.querySelector('#home').disabled);
     return data;
   };
   const top = async () => {
@@ -213,10 +218,54 @@ try {
     await (selector ? page.locator(selector) : page).screenshot({ path: path.join(shots, name + '.png') });
   };
   await page.goto(base);
-  await q('submit').waitFor();
+  await q('choose').waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'fi');
-  await q('upload').setInputFiles('examples/sketch.png');
-  await page.waitForFunction(() => document.querySelector('#sketch-img').src.startsWith('data:'));
+  assert.equal(await q('submit').count(), 0);
+  const submissions = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && ['/api/turn', '/api/surprise'].includes(new URL(r.url()).pathname))
+      submissions.push(r.url());
+  });
+  await click('help');
+  await click('closeHelp');
+  const chooser = page.waitForEvent('filechooser');
+  await click('choose');
+  await (await chooser).setFiles('examples/sketch.png');
+  await q('submit').waitFor();
+  assert.match(await q('sketch-img').getAttribute('src'), /^data:image\/png/);
+  assert.deepEqual(submissions, []);
+  assert.equal(calls.length, 0);
+  if (!live) {
+    await q('request').fill('Cancel this drawing');
+    const before = await get();
+    await click('submit');
+    await q('stop').waitFor();
+    await page.waitForFunction(async () => (await (await fetch('/api/progress')).json()).stage === 'drawing');
+    const stale = await fetch(base + '/api/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ turnId: 'stale' }),
+    });
+    assert.equal(stale.status, 409);
+    await click('stop');
+    await q('submit').waitFor();
+    assert.match(await q('notice').textContent(), /keskeytetty/);
+    assert.equal((await get()).seq, before.seq);
+    assert.equal(await q('request').inputValue(), 'Cancel this drawing');
+    assert.equal((await (await fetch(base + '/api/progress')).json()).stage, null);
+    await click('removeImage');
+    assert.equal(await q('submit').count(), 0);
+    const dropped = await page.evaluateHandle(async () => {
+      const transfer = new DataTransfer();
+      const file = await (await fetch('/example.png')).blob();
+      transfer.items.add(new File([file], 'dropped.png', { type: 'image/png' }));
+      return transfer;
+    });
+    await q('choose').dispatchEvent('drop', { dataTransfer: dropped });
+    await dropped.dispose();
+    await q('submit').waitFor();
+    assert.equal(submissions.length, 1, 'Dropping a file must only preview it');
+  }
   const brief = 'Tee kuvan mukainen harjakatto sekä robottikasvot ja ruutuikkunat.';
   await q('request').fill(brief);
   let state = await post('submit', 'turn');
@@ -243,7 +292,7 @@ try {
   const before = state.design;
   await click('en');
   await page.reload();
-  await q('submit').waitFor();
+  await q('viewport').waitFor();
   assert.deepEqual((await get()).design, before);
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   await click('nextIdea-0');
@@ -294,6 +343,7 @@ try {
   assert.equal(state.design.sides, 'bricks');
   state = await post('undo', 'undo');
   assert.deepEqual(state.design, last);
+  await click('openFiles');
   await click('permit');
   assert.match(await q('notice').textContent(), /Confirm the measurements/);
   await q('projectName').fill('Robot Bakery');
@@ -312,8 +362,8 @@ try {
     await mkdir('test-results', { recursive: true });
     await writeFile('test-results/readme-permit.zip', await readFile(path.join(temp, 'permit.zip')));
   }
-  await click('assembled');
   await click('dismiss');
+  await click('returnModel');
   failNext = false;
   const approved = (await get()).design;
   await q('request').fill(arrivalBrief);
@@ -342,6 +392,7 @@ try {
   await click('toggleSheets');
   await q('projectName').fill('');
   await post('saveSettings', 'settings');
+  await click('openFiles');
   const secondDownload = page.waitForEvent('download');
   await post('permit', 'permit');
   const permit2 = await secondDownload;
@@ -351,6 +402,7 @@ try {
   assert.deepEqual(JSON.parse(new TextDecoder().decode(creative['design.json'])).design, pitch.design);
   if (capture)
     await writeFile('test-results/creative-permit.zip', await readFile(path.join(temp, 'creative.zip')));
+  await click('returnModel');
   state = await post('undo', 'undo');
   assert.deepEqual(state.design, approved);
   await click('en');
@@ -361,12 +413,14 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await top();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await click('newDrawing');
   const archive = await post('archive', 'example');
   assert.equal(archive.design.secret, 'comet');
   assert.equal(archive.evaluation.parts.length, 7);
   state = await post('undo', 'undo');
   assert.deepEqual(state.design, approved);
   await click('dismiss');
+  await click('newDrawing');
   const shark = await post('sharkArchive', 'example');
   assert.equal(shark.evaluation.parts.length, 13);
   assert.equal(shark.evaluation.food.length, 6);
@@ -409,11 +463,13 @@ try {
   const locked = await post('fixedStock', 'settings');
   assert.equal(locked.settings.food.count, 1);
   assert.equal(locked.evaluation.issue.code, 'addSheet');
+  await click('openFiles');
   assert.equal((await post('permit', 'permit', 422)).code, 'addSheet');
   await click('toggleSheets');
   await click('food-small');
   assert.equal(await q('food-0-count').inputValue(), '6');
   await post('saveSettings', 'settings');
+  await click('returnModel');
   await q('request').fill('Study fit');
   const study = await post('revise', 'turn');
   assert.ok(study.proposal.study);
@@ -460,6 +516,7 @@ try {
     await new Promise((ok) => reopened.close(ok));
   }
   await page.reload();
+  await click('newDrawing');
   await q('starWorks').waitFor();
   const deck = await post('starWorks', 'example');
   assert.equal(deck.design.base, 'free');
@@ -481,7 +538,13 @@ try {
   if (!live) {
     failNext = false;
     turnStarted = null;
-    const idea = await post('surprise', 'surprise');
+    const beforeIdeas = submissions.length;
+    await click('surprise');
+    assert.ok(await q('newIdea').isVisible());
+    await click('closeIdea');
+    assert.equal(submissions.length, beforeIdeas);
+    await click('surprise');
+    const idea = await post('confirmSurprise', 'surprise');
     assert.ok(idea.proposal);
     assert.equal(readingRepairCount, 1);
     assert.ok(idea.proposal.otherTitle);

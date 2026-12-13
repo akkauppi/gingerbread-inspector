@@ -1,4 +1,4 @@
-import { world } from './geometry.js';
+import { world, circlePoints } from './geometry.js';
 import earcut from '../node_modules/three/src/extras/lib/earcut.js';
 
 const side = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
@@ -125,7 +125,7 @@ export function projectFaces(d, parts, ts, yaw, pitch, explode = 0) {
       surface,
       'front',
       p.holes.map((h) => h.map((pt) => map(pt, true))),
-      p.lines.map((l) => l.map((pt) => map(pt, true))),
+      [...p.lines, ...(p.circles ?? []).map(circlePoints)].map((l) => l.map((pt) => map(pt, true))),
     );
     face(
       [...inside].reverse(),
